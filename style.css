@@ -1,0 +1,46 @@
+* {box-sizing:border-box}
+body {margin:0 auto;max-width:1250px;padding:0 4%;background:#f6f6f0;color:#202d2a;font:15px/1.45 system-ui,sans-serif;accent-color:#205f53}
+header,.line,h1 {display:flex;align-items:center;gap:12px}
+header,.line {justify-content:space-between}
+header {padding:22px 0;border-bottom:1px solid #dadfd7;margin-bottom:32px}
+h1,h2,legend {margin:0;font-weight:650;letter-spacing:-.04em;font-size:23px}
+h2,legend {font-size:20px;margin-bottom:16px;padding:0}
+button,select,a {border:1px solid #d7dcd6;padding:10px 14px;background:white;color:inherit;border-radius:9px;font:600 14px system-ui;cursor:pointer}
+button:hover,select:hover {border-color:#21584d}
+button:disabled {opacity:.45;cursor:default}
+#open,#export,button[aria-pressed=true],a {background:#194d43;color:white;border-color:#194d43}
+main {display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:30px;align-items:start;padding-bottom:30px}
+section {min-width:0}
+strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small,output {white-space:nowrap;color:#4a655d;font:13px ui-monospace,monospace}
+#stage {background:#1c2425;display:grid;place-items:center;border-radius:14px;overflow:hidden;margin:14px 0;min-height:260px}
+canvas {width:100%;height:auto;touch-action:none;cursor:crosshair;display:block}
+aside {padding:23px;background:white;border-radius:16px;border:1px solid #dfe3da}
+fieldset {border:0;margin:0;padding:0;min-width:0}
+.tools {display:flex;gap:5px}
+.tools button {flex:auto;padding:10px 6px}
+p,#status {font-size:14px;color:#53645e}
+label {display:block;font-weight:550;font-size:14px}
+label output {float:right}
+input[type=range],select {width:100%;display:block;margin:9px 0 19px}
+input[type=range] {cursor:pointer}
+#overlay {margin:0 5px 0 0;vertical-align:middle}
+#undo,#clear {border:0;background:none;padding:5px 0;color:#205f53}
+#play {min-width:84px}
+#timeline {margin:0;min-width:40px}
+hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
+#export,a {display:block;width:100%;text-align:center;font-size:16px;padding:14px;margin-top:8px}
+#status:not(:empty) {margin-top:12px}
+[hidden] {display:none}
+@media(max-width:850px) {
+ main {grid-template-columns:minmax(0,1fr) 282px;gap:15px}
+ aside {padding:15px}
+ body {padding:0 2.5%}
+ header {margin-bottom:18px}
+}
+@media(max-width:690px) {
+ main {grid-template-columns:1fr}
+ h1 {font-size:19px;gap:6px}
+ #open {padding:10px}
+ #stage {min-height:150px}
+}
