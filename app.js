@@ -3,7 +3,7 @@ const el=id=>document.getElementById(id);
 const canvas=el('photo'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const timeline=el('timeline'),overlay=el('overlay'),radius=el('radius');
 const statusBox=el('status'),save=el('download');
-let scene,mask,model,frame,display,undoStack=[],tool='smart',last;
+let scene,mask,frame,display,undoStack=[],tool='lasso',operation='replace',last,gesture;
 let playing=false,busy=false,start=0,current=0,total=60,baseName='stillwater';
 
 function resetExport() {
@@ -65,7 +65,10 @@ function loadScene(image,title) {
   canvas.style.maxWidth=(70*image.width/image.height)+'vh';
   display=ctx.createImageData(image.width,image.height);
   mask=image.mask||new Uint8Array(image.width*image.height);
-  model=null;
+  gesture=null;
+  chooseTool('lasso');
+  chooseOperation('replace');
+  showSuggestions();
   last=null;
   undoStack=[];
   el('name').textContent=title;
@@ -76,6 +79,7 @@ function loadScene(image,title) {
 }
 function lock(value) {
   busy=value;
+  for (const button of el('suggestions').children) button.disabled=value;
   for (const id of ['controls','file','play','timeline','export']) el(id).disabled=value;
   if (!value) el('export').disabled=!mask.some(Boolean);
 }
@@ -96,6 +100,7 @@ async function decodePhoto(file) {
 }
 async function openPhoto(file) {
   if (!file || busy) return;
+  cancelGesture();
   const message=el('importStatus');
   lock(true);
   message.textContent='Opening '+file.name+'…';
@@ -114,7 +119,7 @@ async function openPhoto(file) {
     c.drawImage(img,0,0,temp.width,temp.height);
     loadScene(c.getImageData(0,0,temp.width,temp.height),file.name);
     baseName=file.name.replace(/\.[^.]+$/,'');
-    el('hint').textContent='Select an area, then press Play to preview. Only the highlighted pixels can move.';
+    el('hint').textContent='Hold Shift to add to the lasso selection or Alt to subtract. Undo restores the previous selection.';
     message.textContent='';
   } catch (e) { message.textContent='Unable to open '+file.name+'. '+e.message; }
   finally {
@@ -145,39 +150,114 @@ const effectTips={
   flicker:'Select a candle or lamplight for an uneven shimmer.',
   sweep:'Send a highlight across glass, metal or lettering.'
 };
-for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
-  const effect=el('mode').value;
+function setEffect(effect) {
+  el('mode').value=effect;
   el('directionControl').hidden=!['flow','sweep'].includes(effect);
   el('effectHelp').textContent=effectTips[effect];
+}
+for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
+  setEffect(el('mode').value);
   overlay.checked=false;
   update();
   if (!playing && mask.some(Boolean)) play();
 };
 
-const tools=['smart','brush','erase'];
-const sizes={smart:45,brush:24,erase:24};
+const tools=['lasso','brush','erase'];
+const operations=['replace','add','subtract'];
+const sizes={brush:24,erase:24};
+const lassoHelp='Drag around an area and release to close the lasso. Esc cancels.';
 radius.oninput=()=>{sizes[tool]=+radius.value;el('amount').textContent=radius.value;};
-for (const id of tools) el(id).onclick=()=>{
+function chooseOperation(id) {
+  operation=id;
+  for (const name of operations) el(name).setAttribute('aria-pressed',String(name===id));
+}
+for (const id of operations) el(id).onclick=()=>chooseOperation(id);
+function chooseTool(id) {
   tool=id;
   for (const name of tools) el(name).setAttribute('aria-pressed',String(name===id));
-  el('adjust').firstChild.nodeValue=id==='smart'?'Color range ':'Brush radius ';
-  radius.value=sizes[id];
-  radius.oninput();
-  el('help').textContent=id==='smart'?'Click to add a region of similar colors. Use Paint to fill gaps.':
+  el('adjust').hidden=id==='lasso';
+  el('operations').hidden=id!=='lasso';
+  if (id!=='lasso') {
+    radius.value=sizes[id];
+    radius.oninput();
+  }
+  el('help').textContent=id==='lasso'?lassoHelp:
     id==='brush'?'Drag over the parts you want to animate.':'Drag to keep details still.';
+}
+for (const id of tools) el(id).onclick=()=>{
+  chooseTool(id);
   pause();overlay.checked=true;draw(current);
 };
 function remember() {
-  undoStack.push(mask.slice());
+  undoStack.push({mask:mask.slice(),mode:el('mode').value});
   if (undoStack.length>15) undoStack.shift();
   pause();overlay.checked=true;
 }
 el('clear').onclick=()=>{ remember();mask.fill(0);update(); };
-el('undo').onclick=()=>{ pause();overlay.checked=true;mask=undoStack.pop();update(); };
-function point(e) {
+el('undo').onclick=()=>{
+  if (!undoStack.length) return;
+  pause();overlay.checked=true;
+  const previous=undoStack.pop();
+  mask=previous.mask;
+  setEffect(previous.mode);
+  update();
+};
+function suggestionPreview(selection) {
+  const thumb=document.createElement('canvas');
+  thumb.width=144;
+  thumb.height=100;
+  thumb.setAttribute('aria-hidden','true');
+  const c=thumb.getContext('2d');
+  const pixels=c.createImageData(thumb.width,thumb.height);
+  const scale=Math.min(thumb.width/scene.width,thumb.height/scene.height);
+  const left=(thumb.width-scene.width*scale)/2,top=(thumb.height-scene.height*scale)/2;
+  for (let y=0;y<thumb.height;y++) for (let x=0;x<thumb.width;x++) {
+    const u=Math.floor((x+.5-left)/scale),v=Math.floor((y+.5-top)/scale);
+    if (u<0 || v<0 || u>=scene.width || v>=scene.height) continue;
+    const i=v*scene.width+u,k=(y*thumb.width+x)*4;
+    if (selection[i]) {
+      pixels.data[k]=scene.data[i*4]*.3+55;
+      pixels.data[k+1]=scene.data[i*4+1]*.3+175;
+      pixels.data[k+2]=scene.data[i*4+2]*.3+125;
+    } else {
+      for (let j=0;j<3;j++) pixels.data[k+j]=scene.data[4*i+j]*.48;
+    }
+    pixels.data[k+3]=255;
+  }
+  c.putImageData(pixels,0,0);
+  return thumb;
+}
+function showSuggestions() {
+  const list=el('suggestions');
+  list.replaceChildren();
+  const items=suggestLoops(scene);
+  el('analysisHelp').textContent=items.length?
+    'Choose a suggestion to replace the mask and effect. Refine with the lasso, then press Play.':
+    'No clear matches. Draw a lasso around a detail and choose an effect.';
+  const effects={sway:'Gentle sway',drift:'Soft drift',ripple:'Water ripples',glow:'Pulsing glow'};
+  for (const item of items) {
+    const button=document.createElement('button');
+    button.appendChild(suggestionPreview(item.mask));
+    const label=document.createElement('span');
+    label.textContent=item.kind+' · '+item.position+'\n'+effects[item.mode];
+    button.appendChild(label);
+    button.onclick=()=>{
+      if (busy || gesture) return;
+      remember();
+      mask=item.mask.slice();
+      setEffect(item.mode);
+      chooseTool('lasso');
+      chooseOperation('add');
+      update();
+    };
+    list.appendChild(button);
+  }
+}
+function point(e,boundary=false) {
+  const inset=boundary?0:1;
   const r=canvas.getBoundingClientRect();
-  return [Math.max(0,Math.min(scene.width-1,Math.floor((e.clientX-r.left)*scene.width/r.width))),
-          Math.max(0,Math.min(scene.height-1,Math.floor((e.clientY-r.top)*scene.height/r.height)))];
+  return [Math.max(0,Math.min(scene.width-inset,Math.floor((e.clientX-r.left)*scene.width/r.width))),
+          Math.max(0,Math.min(scene.height-inset,Math.floor((e.clientY-r.top)*scene.height/r.height)))];
 }
 function stroke(x,y) {
   const [x0,y0]=last||[x,y],r=+radius.value;
@@ -192,19 +272,78 @@ function stroke(x,y) {
   last=[x,y];
   update();
 }
+function traceLasso() {
+  draw(current);
+  const path=gesture.path;
+  const unit=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
+  ctx.save();
+  ctx.beginPath();
+  for (const [x,y] of path) ctx.lineTo(x,y);
+  ctx.closePath();
+  ctx.fillStyle=gesture.operation==='subtract'?'rgba(255,96,62,.24)':'rgba(0,255,188,.22)';
+  ctx.fill('evenodd');
+  ctx.lineWidth=3*unit;
+  ctx.strokeStyle='#152e29';
+  ctx.stroke();
+  ctx.lineWidth=1.6*unit;
+  ctx.setLineDash([5*unit,4*unit]);
+  ctx.strokeStyle='white';
+  ctx.stroke();
+  ctx.restore();
+}
+function cancelGesture() {
+  if (!gesture) return;
+  const old=gesture;
+  gesture=null;
+  last=null;
+  if (canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
+  if (old.path) {
+    overlay.checked=old.overlay;
+    if (old.playing) play();
+    else draw(current);
+  }
+}
+document.onkeydown=e=>{if (e.key==='Escape') cancelGesture();};
 canvas.onpointerdown=e=>{
-  if (busy || !e.isPrimary || e.button!==0) return;
-  remember();
-  const [x,y]=point(e);
-  if (tool==='smart') {
-    if (!model) model=trainColors(scene);
-    model(x,y,+radius.value,mask);
-    update();
-  } else { canvas.setPointerCapture(e.pointerId);stroke(x,y); }
+  if (busy || gesture || !e.isPrimary || e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  gesture={id:e.pointerId,playing,overlay:overlay.checked};
+  if (tool==='lasso') {
+    gesture.operation=e.altKey?'subtract':e.shiftKey?'add':operation;
+    gesture.path=[point(e,true)];
+    pause();
+    overlay.checked=true;
+    draw(current);
+  } else {
+    remember();
+    stroke(...point(e));
+  }
 };
-canvas.onpointermove=e=>{if (last && e.isPrimary && !busy) stroke(...point(e));};
-canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>{if(e.isPrimary) last=null;};
-
+canvas.onpointermove=e=>{
+  if (gesture?.id!==e.pointerId || busy) return;
+  if (gesture.path) {
+    const p=point(e,true),prev=gesture.path[gesture.path.length-1];
+    if (p[0]===prev[0] && p[1]===prev[1]) return;
+    gesture.path.push(p);
+    traceLasso();
+  } else stroke(...point(e));
+};
+canvas.onpointerup=e=>{
+  if (gesture?.id!==e.pointerId) return;
+  if (gesture.path) {
+    gesture.path.push(point(e,true));
+    const result=lassoMask(mask,scene.width,scene.height,gesture.path,gesture.operation);
+    if (result===mask) { cancelGesture();return; }
+    remember();
+    mask=result;
+    update();
+  }
+  gesture=null;
+  last=null;
+};
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if (gesture?.id===e.pointerId) cancelGesture();
+};
 el('export').onclick=async()=>{
   pause();
   lock(true);

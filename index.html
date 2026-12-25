@@ -21,7 +21,7 @@ section {min-width:0}
 strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 small,output {white-space:nowrap;color:#4a655d;font:13px ui-monospace,monospace}
 #stage {background:#1c2425;display:grid;place-items:center;border-radius:14px;overflow:hidden;margin:14px 0;min-height:260px}
-canvas {width:100%;height:auto;touch-action:none;cursor:crosshair;display:block}
+#photo {width:100%;height:auto;touch-action:none;cursor:crosshair;display:block}
 aside {padding:23px;background:white;border-radius:16px;border:1px solid #dfe3da}
 fieldset {border:0;margin:0;padding:0;min-width:0}
 .tools {display:flex;gap:5px}
@@ -58,6 +58,16 @@ hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
 #file:disabled {cursor:wait}
 #importStatus:not(:empty) {margin-bottom:16px;padding:12px;background:#ffefd4;color:#613e09;border-radius:8px;overflow-wrap:anywhere}
 #effectHelp {margin:-8px 0 16px}
+#operations {margin-top:8px}
+#operations button {font-size:13px;padding:8px 4px}
+#operations button[aria-pressed=true] {background:#d8eee1;color:#194d43;border-color:#669183}
+.transport {margin-bottom:24px}
+section h2 {margin-bottom:4px}
+#analysisHelp {margin:0 0 12px}
+#suggestions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr));gap:8px}
+#suggestions button {display:flex;align-items:center;gap:10px;padding:9px;text-align:left;white-space:pre-line;line-height:1.6;color:#39594f;font-weight:450}
+#suggestions canvas {width:65px;background:#1c2425;border-radius:5px}
+#suggestions span::first-line {font-weight:650;color:#194d43}
 </style>
 <header>
   <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
@@ -70,24 +80,32 @@ hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
 <main>
   <section>
     <div class="line"><strong id="name">Stillwater · Demo</strong><small id="size"></small></div>
-    <div id="stage"><canvas id="photo" aria-label="Image editor. Click or paint to select the area to animate."></canvas></div>
+    <div id="stage"><canvas id="photo" aria-label="Image editor. Drag a lasso around the area to animate."></canvas></div>
     <div class="line transport">
       <button id="play">Ⅱ Pause</button>
       <input id="timeline" aria-label="Loop position" type="range" min="0" max="59" value="0">
       <output id="time">0.00 s</output>
     </div>
+    <h2>Loop suggestions</h2>
+    <p id="analysisHelp" role="status"></p>
+    <div id="suggestions"></div>
     <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
   </section>
   <aside>
     <fieldset id="controls">
       <legend>Motion area</legend>
       <div class="tools">
-        <button id="smart" aria-pressed="true">Smart pick</button>
+        <button id="lasso" aria-pressed="true">Lasso</button>
         <button id="brush" aria-pressed="false">Paint</button>
         <button id="erase" aria-pressed="false">Erase</button>
       </div>
-      <p id="help">Click to add a region of similar colors. Use Paint to fill gaps.</p>
-      <label id="adjust">Color range <output id="amount">45</output><input type="range" id="radius" min="5" max="140" value="45"></label>
+      <div class="tools" id="operations" role="group" aria-label="Lasso operation">
+        <button id="replace" aria-pressed="true">Replace</button>
+        <button id="add" aria-pressed="false">＋ Add</button>
+        <button id="subtract" aria-pressed="false">− Subtract</button>
+      </div>
+      <p id="help">Drag around an area and release to close the lasso. Esc cancels.</p>
+      <label id="adjust" hidden>Brush radius <output id="amount">24</output><input type="range" id="radius" min="2" max="140" value="24"></label>
       <div class="line">
         <label><input id="overlay" type="checkbox"> Show mask</label>
         <button id="undo" disabled>Undo</button><button id="clear">Clear</button>
@@ -327,64 +345,6 @@ function gifWriter(w,h,source,delay=5) {
 if (typeof module!=='undefined') module.exports={gifWriter,animationPalette};
 </script>
 <script>
-// Fit color clusters to this image. A click labels similar clusters as
-// positive examples, then spatial connectivity limits the selection.
-function trainColors({data,width,height}) {
-  const n=width*height;
-  const distance=(i,c)=>(data[i]-c[0])**2+(data[i+1]-c[1])**2+(data[i+2]-c[2])**2;
-  const step=Math.max(1,Math.floor(n/10000));
-  const centers=[];
-  function nearest(i) {
-    let best=0, score=Infinity;
-    for (let j=0;j<centers.length;j++) {
-      const d=distance(i,centers[j]);
-      if (d<score) { score=d; best=j; }
-    }
-    return best;
-  }
-  // Farthest point seeding makes repeated selections deterministic.
-  let seed=0;
-  while (centers.length<16) {
-    centers.push(Array.from(data.slice(seed,seed+3)));
-    let max=0;
-    for (let i=0;i<n*4;i+=step*4) {
-      const d=distance(i,centers[nearest(i)]);
-      if (d>max) { max=d; seed=i; }
-    }
-    if (max<100) break;
-  }
-  for (let round=0;round<8;round++) {
-    const sums=centers.map(()=>[0,0,0,0]);
-    for (let i=0;i<n*4;i+=step*4) {
-      const sum=sums[nearest(i)];
-      for (let j=0;j<3;j++) sum[j]+=data[i+j];
-      sum[3]++;
-    }
-    centers.forEach((c,k)=>{
-      if (sums[k][3]) for (let j=0;j<3;j++) c[j]=sums[k][j]/sums[k][3];
-    });
-  }
-  const labels=Uint8Array.from({length:n},(_,i)=>nearest(i*4));
-  return function select(x,y,tolerance,mask) {
-    const start=y*width+x;
-    const allowed=centers.map(c=>distance(start*4,c)<=tolerance*tolerance);
-    allowed[labels[start]]=true;
-    const queue=new Int32Array(n),seen=new Uint8Array(n);
-    let end=0;
-    function visit(i) {
-      if (!seen[i] && allowed[labels[i]]) { queue[end++]=i; seen[i]=1; mask[i]=1; }
-    }
-    visit(start);
-    for (let j=0;j<end;j++) {
-      const i=queue[j];
-      if (i%width) visit(i-1);
-      if (i%width<width-1) visit(i+1);
-      if (i>=width) visit(i-width);
-      if (i<n-width) visit(i+width);
-    }
-  };
-}
-
 // Distance to unselected pixels. Feather only inwards to protect the still.
 function feather(mask,w,h,radius=6) {
   const a=Float32Array.from(mask,v=>v*radius);
@@ -421,7 +381,7 @@ function flowRenderer({width:w,height:h,data},mask,pixels,strength,angle) {
   }
   const mixed=new Float64Array(3);
   return phase=>{
-    const f=phase%1, blend=.5-.5*Math.cos(2*Math.PI*f);
+    const f=phase%1, blend=.5-.5*Math.cos(Math.PI*f);
     for (let j=0;j<pixels.length;j++) {
       const i=pixels[j],s=edge[i];
       mixed.fill(0);
@@ -449,7 +409,7 @@ function lightRenderer({width:w,height:h,data},mask,pixels,mode,strength,angle) 
     const t=2*Math.PI*(phase%1);
     const pulse=Math.sin(t);
     // Integer harmonics give an irregular lamp a repeatable cycle.
-    const flicker=.42*Math.sin(3*t+.7)+.3*Math.sin(5*t+2)+.18*Math.cos(7*t)+.1*Math.sin(9*t);
+    const flicker=.44*Math.sin(2*t+.7)+.32*Math.sin(3*t+2)+.16*Math.cos(5*t)+.08*Math.sin(7*t+1.7);
     for (let j=0;j<pixels.length;j++) {
       const i=pixels[j];
       let light=mode==='glow'?pulse:flicker;
@@ -514,7 +474,154 @@ function renderer(scene,mask,mode,strength,direction=0) {
     return out;
   };
 }
-if (typeof module!=='undefined') module.exports={trainColors,feather,renderer};
+if (typeof module!=='undefined') module.exports={feather,renderer};
+</script>
+<script>
+// Fill a closed freehand contour by intersecting each row of pixel centers
+// with the polygon. Even-odd filling also handles self-crossing strokes.
+function lassoMask(mask,w,h,path,operation) {
+  if (path.length<3) return mask;
+  const rows=Array.from({length:h},()=>[]);
+  let previous=path[path.length-1];
+  for (const point of path) {
+    const [x0,y0]=previous,[x1,y1]=point;
+    previous=point;
+    const start=Math.max(0,Math.ceil(Math.min(y0,y1)-.5));
+    const end=Math.min(h,Math.ceil(Math.max(y0,y1)-.5));
+    for (let y=start;y<end;y++) rows[y].push(x0+(x1-x0)*(y+.5-y0)/(y1-y0));
+  }
+  const result=operation==='replace'?new Uint8Array(mask.length):mask.slice();
+  let filled=0;
+  for (let y=0;y<h;y++) {
+    const xs=rows[y].sort((a,b)=>a-b);
+    for (let j=1;j<xs.length;j+=2) {
+      const a=Math.max(0,Math.ceil(xs[j-1]-.5)),b=Math.min(w,Math.ceil(xs[j]-.5));
+      if (b<=a) continue;
+      result.fill(operation==='subtract'?0:1,y*w+a,y*w+b);
+      filled+=b-a;
+    }
+  }
+  return filled>=3?result:mask;
+}
+
+// Local averages with a clipped window at the edges.
+function neighborhood(values,w,h,r) {
+  const stride=w+1,integral=new Float64Array(stride*(h+1));
+  const mean=new Float32Array(w*h);
+  for (let y=0;y<h;y++) {
+    let sum=0;
+    for (let x=0;x<w;x++) {
+      sum+=values[y*w+x];
+      integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+sum;
+    }
+  }
+  for (let y=0;y<h;y++) {
+    const t=Math.max(0,y-r)*stride,b=Math.min(h,y+r+1)*stride;
+    for (let x=0;x<w;x++) {
+      const l=Math.max(0,x-r),right=Math.min(w,x+r+1);
+      mean[y*w+x]=(integral[b+right]-integral[b+l]-integral[t+right]+integral[t+l])
+        /((right-l)*((b-t)/stride));
+    }
+  }
+  return mean;
+}
+
+// Find connected regions and rank by evidence, size and shape. Only keep
+// pixel indices for the best candidates instead of a full mask per region.
+function regions(scores,w,h,kind,mode) {
+  const n=w*h,queue=new Uint32Array(n),found=[];
+  const minSize=Math.max(12,n*(mode==='glow' ? .0004 : .004));
+  for (let seed=0;seed<n;seed++) {
+    if (!scores[seed]) continue;
+    let size=0,total=0,left=w,right=0,top=h,bottom=0;
+    function visit(i) {
+      if (scores[i]) {
+        total+=scores[i];
+        scores[i]=0;
+        queue[size++]=i;
+      }
+    }
+    visit(seed);
+    for (let j=0;j<size;j++) {
+      const i=queue[j],x=i%w,y=Math.floor(i/w);
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.min(top,y); bottom=Math.max(bottom,y);
+      if (x) visit(i-1);
+      if (x<w-1) visit(i+1);
+      if (y) visit(i-w);
+      if (y<h-1) visit(i+w);
+    }
+    if (size<minSize || size>.82*n || right-left<3 || bottom-top<3) continue;
+    if (mode==='ripple' && right-left<bottom-top) continue;
+    const coverage=size/((right-left+1)*(bottom-top+1));
+    const score=(total/size)*Math.sqrt(coverage)*Math.min(1,Math.sqrt(size/(minSize*8)));
+    const position=['upper','middle','lower'][Math.floor(1.5*(top+bottom)/h)]+' '+
+      ['left','center','right'][Math.floor(1.5*(left+right)/w)];
+    found.push({kind,mode,score,position,indices:queue.slice(0,size)});
+  }
+  return found.sort((a,b)=>b.score-a.score).slice(0,2);
+}
+
+function suggestLoops({width:w,height:h,data}) {
+  const n=w*h,field=()=>new Float32Array(n);
+  const luminance=field(),green=field(),gx=field(),gy=field();
+  let mean=0;
+  for (let i=0;i<n;i++) {
+    const r=data[4*i],g=data[4*i+1],b=data[4*i+2];
+    luminance[i]=.299*r+.587*g+.114*b;
+    mean+=luminance[i]/n;
+    green[i]=g>r+5 && g>b+8 && g>35?1:0;
+  }
+  for (let i=0;i<n;i++) {
+    if (i%w) gx[i]=Math.abs(luminance[i]-luminance[i-1]);
+    if (i>=w) gy[i]=Math.abs(luminance[i]-luminance[i-w]);
+  }
+  const radius=Math.max(2,Math.round(Math.min(w,h)/50));
+  const dx=neighborhood(gx,w,h,radius),dy=neighborhood(gy,w,h,radius);
+  // Repeated horizontal texture must extend above each candidate pixel.
+  // A single strong horizon edge otherwise spreads into the stationary bank.
+  const repeats=neighborhood(gy.map(v=>Math.min(1,v/14)),w,h,radius);
+  const vegetation=neighborhood(green,w,h,radius);
+  const local=neighborhood(luminance,w,h,radius*4);
+  const lights=field(),water=field(),leaves=field(),clouds=field();
+  for (let i=0;i<n;i++) {
+    const r=data[4*i],g=data[4*i+1],b=data[4*i+2];
+    const level=luminance[i],contrast=level-local[i],texture=dx[i]+dy[i];
+    const y=Math.floor(i/w)/h;
+    const peak=Math.max(r,g,b),spread=peak-Math.min(r,g,b);
+    if ((level>Math.max(198,mean+42) && (contrast>18 || level>mean+90)) ||
+        (peak>215 && spread>85 && contrast>28 && level>mean+15)) {
+      lights[i]=.55+Math.min(.55,(level-mean)/230);
+    }
+    if (vegetation[i]>.45 && texture>5 && (green[i] || vegetation[i]>.78)) {
+      leaves[i]=.55*vegetation[i]+Math.min(.55,texture/50);
+    }
+    if (y>.36 && i>=radius*w && repeats[i-radius*w]>.30 && dy[i]>5 && dy[i]>1.55*dx[i] && vegetation[i]<.35) {
+      water[i]=.55+Math.min(.65,(dy[i]-dx[i])/18);
+    }
+    if (y<.58 && level>140 && spread<46 && b>=r-16 && texture<15 &&
+        texture>.8 && (contrast>3 || level>mean+35)) {
+      clouds[i]=.45+Math.min(.4,texture/20);
+    }
+  }
+  const groups=[regions(lights,w,h,'Bright detail','glow'),
+    regions(leaves,w,h,'Foliage','sway'),regions(water,w,h,'Reflections','ripple'),
+    regions(clouds,w,h,'Cloud texture','drift')];
+  const suggestions=[];
+  const taken=new Uint8Array(n);
+  for (const item of groups.flat().sort((a,b)=>b.score-a.score)) {
+    if (suggestions.length>=4) break;
+    const {indices,kind,mode,position}=item;
+    let overlap=0;
+    for (const i of indices) overlap+=taken[i];
+    if (overlap>indices.length*.55) continue;
+    const mask=new Uint8Array(n);
+    for (const i of indices) mask[i]=taken[i]=1;
+    suggestions.push({kind,mode,position,mask});
+  }
+  return suggestions;
+}
+if (typeof module!=='undefined') module.exports={lassoMask,suggestLoops};
 </script>
 <script>
 'use strict';
@@ -522,7 +629,7 @@ const el=id=>document.getElementById(id);
 const canvas=el('photo'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const timeline=el('timeline'),overlay=el('overlay'),radius=el('radius');
 const statusBox=el('status'),save=el('download');
-let scene,mask,model,frame,display,undoStack=[],tool='smart',last;
+let scene,mask,frame,display,undoStack=[],tool='lasso',operation='replace',last,gesture;
 let playing=false,busy=false,start=0,current=0,total=60,baseName='stillwater';
 
 function resetExport() {
@@ -584,7 +691,10 @@ function loadScene(image,title) {
   canvas.style.maxWidth=(70*image.width/image.height)+'vh';
   display=ctx.createImageData(image.width,image.height);
   mask=image.mask||new Uint8Array(image.width*image.height);
-  model=null;
+  gesture=null;
+  chooseTool('lasso');
+  chooseOperation('replace');
+  showSuggestions();
   last=null;
   undoStack=[];
   el('name').textContent=title;
@@ -595,6 +705,7 @@ function loadScene(image,title) {
 }
 function lock(value) {
   busy=value;
+  for (const button of el('suggestions').children) button.disabled=value;
   for (const id of ['controls','file','play','timeline','export']) el(id).disabled=value;
   if (!value) el('export').disabled=!mask.some(Boolean);
 }
@@ -615,6 +726,7 @@ async function decodePhoto(file) {
 }
 async function openPhoto(file) {
   if (!file || busy) return;
+  cancelGesture();
   const message=el('importStatus');
   lock(true);
   message.textContent='Opening '+file.name+'…';
@@ -633,7 +745,7 @@ async function openPhoto(file) {
     c.drawImage(img,0,0,temp.width,temp.height);
     loadScene(c.getImageData(0,0,temp.width,temp.height),file.name);
     baseName=file.name.replace(/\.[^.]+$/,'');
-    el('hint').textContent='Select an area, then press Play to preview. Only the highlighted pixels can move.';
+    el('hint').textContent='Hold Shift to add to the lasso selection or Alt to subtract. Undo restores the previous selection.';
     message.textContent='';
   } catch (e) { message.textContent='Unable to open '+file.name+'. '+e.message; }
   finally {
@@ -664,39 +776,114 @@ const effectTips={
   flicker:'Select a candle or lamplight for an uneven shimmer.',
   sweep:'Send a highlight across glass, metal or lettering.'
 };
-for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
-  const effect=el('mode').value;
+function setEffect(effect) {
+  el('mode').value=effect;
   el('directionControl').hidden=!['flow','sweep'].includes(effect);
   el('effectHelp').textContent=effectTips[effect];
+}
+for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
+  setEffect(el('mode').value);
   overlay.checked=false;
   update();
   if (!playing && mask.some(Boolean)) play();
 };
 
-const tools=['smart','brush','erase'];
-const sizes={smart:45,brush:24,erase:24};
+const tools=['lasso','brush','erase'];
+const operations=['replace','add','subtract'];
+const sizes={brush:24,erase:24};
+const lassoHelp='Drag around an area and release to close the lasso. Esc cancels.';
 radius.oninput=()=>{sizes[tool]=+radius.value;el('amount').textContent=radius.value;};
-for (const id of tools) el(id).onclick=()=>{
+function chooseOperation(id) {
+  operation=id;
+  for (const name of operations) el(name).setAttribute('aria-pressed',String(name===id));
+}
+for (const id of operations) el(id).onclick=()=>chooseOperation(id);
+function chooseTool(id) {
   tool=id;
   for (const name of tools) el(name).setAttribute('aria-pressed',String(name===id));
-  el('adjust').firstChild.nodeValue=id==='smart'?'Color range ':'Brush radius ';
-  radius.value=sizes[id];
-  radius.oninput();
-  el('help').textContent=id==='smart'?'Click to add a region of similar colors. Use Paint to fill gaps.':
+  el('adjust').hidden=id==='lasso';
+  el('operations').hidden=id!=='lasso';
+  if (id!=='lasso') {
+    radius.value=sizes[id];
+    radius.oninput();
+  }
+  el('help').textContent=id==='lasso'?lassoHelp:
     id==='brush'?'Drag over the parts you want to animate.':'Drag to keep details still.';
+}
+for (const id of tools) el(id).onclick=()=>{
+  chooseTool(id);
   pause();overlay.checked=true;draw(current);
 };
 function remember() {
-  undoStack.push(mask.slice());
+  undoStack.push({mask:mask.slice(),mode:el('mode').value});
   if (undoStack.length>15) undoStack.shift();
   pause();overlay.checked=true;
 }
 el('clear').onclick=()=>{ remember();mask.fill(0);update(); };
-el('undo').onclick=()=>{ pause();overlay.checked=true;mask=undoStack.pop();update(); };
-function point(e) {
+el('undo').onclick=()=>{
+  if (!undoStack.length) return;
+  pause();overlay.checked=true;
+  const previous=undoStack.pop();
+  mask=previous.mask;
+  setEffect(previous.mode);
+  update();
+};
+function suggestionPreview(selection) {
+  const thumb=document.createElement('canvas');
+  thumb.width=144;
+  thumb.height=100;
+  thumb.setAttribute('aria-hidden','true');
+  const c=thumb.getContext('2d');
+  const pixels=c.createImageData(thumb.width,thumb.height);
+  const scale=Math.min(thumb.width/scene.width,thumb.height/scene.height);
+  const left=(thumb.width-scene.width*scale)/2,top=(thumb.height-scene.height*scale)/2;
+  for (let y=0;y<thumb.height;y++) for (let x=0;x<thumb.width;x++) {
+    const u=Math.floor((x+.5-left)/scale),v=Math.floor((y+.5-top)/scale);
+    if (u<0 || v<0 || u>=scene.width || v>=scene.height) continue;
+    const i=v*scene.width+u,k=(y*thumb.width+x)*4;
+    if (selection[i]) {
+      pixels.data[k]=scene.data[i*4]*.3+55;
+      pixels.data[k+1]=scene.data[i*4+1]*.3+175;
+      pixels.data[k+2]=scene.data[i*4+2]*.3+125;
+    } else {
+      for (let j=0;j<3;j++) pixels.data[k+j]=scene.data[4*i+j]*.48;
+    }
+    pixels.data[k+3]=255;
+  }
+  c.putImageData(pixels,0,0);
+  return thumb;
+}
+function showSuggestions() {
+  const list=el('suggestions');
+  list.replaceChildren();
+  const items=suggestLoops(scene);
+  el('analysisHelp').textContent=items.length?
+    'Choose a suggestion to replace the mask and effect. Refine with the lasso, then press Play.':
+    'No clear matches. Draw a lasso around a detail and choose an effect.';
+  const effects={sway:'Gentle sway',drift:'Soft drift',ripple:'Water ripples',glow:'Pulsing glow'};
+  for (const item of items) {
+    const button=document.createElement('button');
+    button.appendChild(suggestionPreview(item.mask));
+    const label=document.createElement('span');
+    label.textContent=item.kind+' · '+item.position+'\n'+effects[item.mode];
+    button.appendChild(label);
+    button.onclick=()=>{
+      if (busy || gesture) return;
+      remember();
+      mask=item.mask.slice();
+      setEffect(item.mode);
+      chooseTool('lasso');
+      chooseOperation('add');
+      update();
+    };
+    list.appendChild(button);
+  }
+}
+function point(e,boundary=false) {
+  const inset=boundary?0:1;
   const r=canvas.getBoundingClientRect();
-  return [Math.max(0,Math.min(scene.width-1,Math.floor((e.clientX-r.left)*scene.width/r.width))),
-          Math.max(0,Math.min(scene.height-1,Math.floor((e.clientY-r.top)*scene.height/r.height)))];
+  return [Math.max(0,Math.min(scene.width-inset,Math.floor((e.clientX-r.left)*scene.width/r.width))),
+          Math.max(0,Math.min(scene.height-inset,Math.floor((e.clientY-r.top)*scene.height/r.height)))];
 }
 function stroke(x,y) {
   const [x0,y0]=last||[x,y],r=+radius.value;
@@ -711,19 +898,78 @@ function stroke(x,y) {
   last=[x,y];
   update();
 }
+function traceLasso() {
+  draw(current);
+  const path=gesture.path;
+  const unit=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
+  ctx.save();
+  ctx.beginPath();
+  for (const [x,y] of path) ctx.lineTo(x,y);
+  ctx.closePath();
+  ctx.fillStyle=gesture.operation==='subtract'?'rgba(255,96,62,.24)':'rgba(0,255,188,.22)';
+  ctx.fill('evenodd');
+  ctx.lineWidth=3*unit;
+  ctx.strokeStyle='#152e29';
+  ctx.stroke();
+  ctx.lineWidth=1.6*unit;
+  ctx.setLineDash([5*unit,4*unit]);
+  ctx.strokeStyle='white';
+  ctx.stroke();
+  ctx.restore();
+}
+function cancelGesture() {
+  if (!gesture) return;
+  const old=gesture;
+  gesture=null;
+  last=null;
+  if (canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
+  if (old.path) {
+    overlay.checked=old.overlay;
+    if (old.playing) play();
+    else draw(current);
+  }
+}
+document.onkeydown=e=>{if (e.key==='Escape') cancelGesture();};
 canvas.onpointerdown=e=>{
-  if (busy || !e.isPrimary || e.button!==0) return;
-  remember();
-  const [x,y]=point(e);
-  if (tool==='smart') {
-    if (!model) model=trainColors(scene);
-    model(x,y,+radius.value,mask);
-    update();
-  } else { canvas.setPointerCapture(e.pointerId);stroke(x,y); }
+  if (busy || gesture || !e.isPrimary || e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  gesture={id:e.pointerId,playing,overlay:overlay.checked};
+  if (tool==='lasso') {
+    gesture.operation=e.altKey?'subtract':e.shiftKey?'add':operation;
+    gesture.path=[point(e,true)];
+    pause();
+    overlay.checked=true;
+    draw(current);
+  } else {
+    remember();
+    stroke(...point(e));
+  }
 };
-canvas.onpointermove=e=>{if (last && e.isPrimary && !busy) stroke(...point(e));};
-canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>{if(e.isPrimary) last=null;};
-
+canvas.onpointermove=e=>{
+  if (gesture?.id!==e.pointerId || busy) return;
+  if (gesture.path) {
+    const p=point(e,true),prev=gesture.path[gesture.path.length-1];
+    if (p[0]===prev[0] && p[1]===prev[1]) return;
+    gesture.path.push(p);
+    traceLasso();
+  } else stroke(...point(e));
+};
+canvas.onpointerup=e=>{
+  if (gesture?.id!==e.pointerId) return;
+  if (gesture.path) {
+    gesture.path.push(point(e,true));
+    const result=lassoMask(mask,scene.width,scene.height,gesture.path,gesture.operation);
+    if (result===mask) { cancelGesture();return; }
+    remember();
+    mask=result;
+    update();
+  }
+  gesture=null;
+  last=null;
+};
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if (gesture?.id===e.pointerId) cancelGesture();
+};
 el('export').onclick=async()=>{
   pause();
   lock(true);

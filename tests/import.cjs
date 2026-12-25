@@ -9,6 +9,9 @@ const elements={};
 for(const [_,tag,id] of html.matchAll(/<([^>]*?id="([^"]+)"[^>]*)>/g)){
   elements[id]={value:/value="(.+?)"/.exec(tag)?.[1]||'',style:{},hidden:tag.includes('hidden')};
 }
+for (const control of Object.values(elements)) control.setAttribute=(key,value)=>control[key]=value;
+elements.suggestions.replaceChildren=()=>{elements.suggestions.children=[];};
+elements.suggestions.appendChild=button=>elements.suggestions.children.push(button);
 elements.mode.value='ripple';
 assert.equal(elements.file.hidden,false);
 const dir=fs.mkdtempSync(require('node:os').tmpdir()+'/cine-photo-');
@@ -20,10 +23,17 @@ const ctx={
   putImageData(image){displayed=image;},
   createImageData(width,height){return {width,height,data:new Uint8ClampedArray(width*height*4)};}
 };
-elements.photo.getContext=()=>ctx;
+for (const name of ['save','restore','beginPath','lineTo','closePath','fill','stroke','setLineDash']) ctx[name]=()=>{};
+const canvas=elements.photo;
+canvas.getContext=()=>ctx;
+canvas.getBoundingClientRect=()=>({left:0,top:0,width:canvas.width/2,height:canvas.height/2});
+canvas.setPointerCapture=()=>{};
+canvas.hasPointerCapture=()=>false;
+const pointer=(x,y)=>({clientX:x/2,clientY:y/2,isPrimary:true,pointerId:1,button:0});
 const document={
   getElementById:id=>elements[id],
-  createElement:()=>({getContext:()=>({
+  createElement:()=>({setAttribute(){},appendChild(child){if (child.textContent) this.textContent=child.textContent;},getContext:()=>({
+    createImageData:ctx.createImageData,putImageData(){},
     fillRect(){},drawImage(img){this.img=img;},getImageData(){return this.img;}
   })})
 };
@@ -37,6 +47,17 @@ const sandbox={document,performance,URL,Blob,requestAnimationFrame(){},matchMedi
 async function run(){
   vm.createContext(sandbox);
   for(const [,source] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(source,sandbox);
+  const maskSize=()=>vm.runInContext('mask.reduce((n,p)=>n+p,0)',sandbox);
+  const initial=maskSize();
+  const suggestion=elements.suggestions.children.find(button=>button.textContent.includes('Pulsing glow'));
+  suggestion.onclick();
+  assert.equal(elements.mode.value,'glow');
+  assert.equal(elements.overlay.checked,true);
+  assert.equal(elements.add['aria-pressed'],'true');
+  assert.ok(maskSize()>0 && maskSize()<initial);
+  elements.undo.onclick();
+  assert.equal(elements.mode.value,'ripple');
+  assert.equal(maskSize(),initial);
   elements.direction.value='90';
   for (const mode of ['flow','sweep','glow','flicker','ripple']) {
     elements.mode.value=mode;
@@ -53,6 +74,29 @@ async function run(){
   assert.equal(elements.name.textContent,file.name,elements.importStatus.textContent);
   assert.equal(elements.size.textContent,'64 × 48');
   assert.deepEqual(displayed.data,new Uint8ClampedArray(fs.readFileSync(dir+'/out.rgba')));
+  canvas.onpointerdown(pointer(5,5));
+  canvas.onpointerup(pointer(5,5));
+  assert.equal(maskSize(),0);
+  assert.equal(elements.undo.disabled,true);
+  function box(x,y,n,cancel=false) {
+    canvas.onpointerdown(pointer(x,y));
+    canvas.onpointermove(pointer(x+n,y));
+    canvas.onpointermove(pointer(x+n,y+n));
+    if (cancel) document.onkeydown({key:'Escape'});
+    canvas.onpointerup(pointer(x,y+n));
+  }
+  box(0,0,10);
+  assert.equal(maskSize(),100);
+  box(15,15,12,true);
+  assert.equal(maskSize(),100);
+  elements.add.onclick();
+  box(54,38,10);
+  assert.equal(maskSize(),200);
+  elements.subtract.onclick();
+  box(1,1,5);
+  assert.equal(maskSize(),175);
+  elements.undo.onclick();
+  assert.equal(maskSize(),200);
   assert.equal(picker.value,'');
   assert.equal(picker.disabled,false);
   await document.ondrop({preventDefault(){},dataTransfer:{files:[new File([],'bad.txt')]}});
@@ -60,6 +104,6 @@ async function run(){
   assert.equal(elements.name.textContent,file.name);
   await document.onpaste({preventDefault(){},clipboardData:{files:[file]}});
   assert.equal(elements.importStatus.textContent,'');
-  console.log('Standalone photo selection, failed drop and paste recovery passed');
+  console.log('Standalone suggestion, lasso gestures, undo, import and paste passed');
 }
 run().finally(()=>fs.rmSync(dir,{recursive:true}));

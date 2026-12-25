@@ -7,9 +7,15 @@ Open [index.html](index.html) directly in a modern desktop browser. The editor r
 ## Try it
 
 1. Use **Open photo**, drag a JPEG, PNG or WebP onto the editor, or paste a copied image. If a preview blocks the file chooser, open the standalone index.html directly in Firefox or Chromium. The editor resizes photos to fit within 800 × 800 pixels and composites transparency on white.
-2. Click the water or another textured surface with **Smart pick**. Increase Color range before clicking to pick up more shades. Click again to add another region, or use Paint and Erase to refine the mask.
+2. Draw around an area with **Lasso** and release to close the outline. Alternatively, pick a thumbnail under **Loop suggestions** to load its mask and suggested effect.
 3. Choose an **Effect** and press **Play**. Try low strength first. A longer duration slows the cycle.
 4. Choose **Export GIF**, then **Save GIF**. Watch the saved result over several cycles. GIF color reduction can hide subtle motion or introduce banding.
+
+## Selecting and refining a loop
+
+- **Replace** draws a fresh selection. **Add** (Shift) and **Subtract** (Alt) let you combine outlines and cut holes. Press Esc to cancel a lasso while drawing. A click alone leaves the mask unchanged.
+- **Paint** and **Erase** touch up individual edges. Use **Show mask** to inspect the highlighted area.
+- Choosing a suggestion pauses playback, shows the mask, sets the effect and switches the lasso to **Add**. **Undo** restores the previous mask and effect. Nothing is selected automatically on your own photos.
 
 ## Choosing an effect
 
@@ -31,7 +37,7 @@ A cinemagraph combines a still composition with repeating movement in selected r
 
 A loop needs continuity in position and speed. A repeated endpoint holds the same pose for two frame intervals. Instead, the renderer evaluates periodic displacements at phases 0, 1/N, …, (N−1)/N. Playback supplies phase 1 by returning to frame zero. Each frame lasts five hundredths of a second, using the timing units in the [GIF89a specification](https://www.w3.org/Graphics/GIF/spec-gif89a.txt). A shared palette and transparent deltas keep stationary pixels stable. Preview shows the pre-quantized frames.
 
-**What learns from the photo?** Smart pick fits up to 16 color clusters with k-means and selects connected pixels in clusters similar to the clicked color. It can confuse nearby objects of similar color. The effects use periodic changes in texture position or light intensity. This prototype cannot infer object behavior, reveal hidden details or create natural facial motion.
+**How suggestions work.** Local image analysis ranks up to four connected regions using brightness contrast, color, texture, edge orientation, shape and position. It looks for highlights, foliage, horizontal reflections and soft cloud-like areas. Suggestions are estimates. For example, horizontal stripes can resemble reflections. Some photos yield no matches. The detector uses visual rules without a trained object recognition model. The animation uses periodic changes in texture position or light intensity.
 
 **Next research direction.** [Holynski et al., CVPR 2021](https://eulerian.cs.washington.edu/) estimate a flow field from one photo and blend forward and backward motion in feature space. For a waterfall, that could preserve continuous downstream motion where simple back-and-forth playback would visibly reverse gravity. A future learned flow model could supply motion within the editable mask. The current editor does not include their model or weights.
 
@@ -41,6 +47,6 @@ Edit editor.html, style.css and the JavaScript files. Run `python3 build.py` to 
 
 ## Verification
 
-Run `node tests/import.cjs` with Node.js 20+ and FFmpeg to exercise the bundled editor with simulated file selection, drop and paste events. To check the native picker, open index.html in a desktop browser, click **Open photo**, select a photo and verify its filename and image replace the demo. Repeat with the same file.
+Run `node tests/selection.cjs` for lasso geometry and suggestion fixtures. Run `node tests/import.cjs` with Node.js 20+ and FFmpeg to exercise the bundled editor with simulated file selection, drop, paste, suggestion and lasso events. To check the native picker, open index.html in a desktop browser, click **Open photo**, select a photo and verify its filename and image replace the demo. Repeat with the same file.
 
-Run `node tests/loop.cjs` with Node.js 20+ and FFmpeg on PATH. An optional output path saves the 320 × 200 ripple test GIF. Tests cover connected selection, phase closure, infinite looping metadata, decoded frame count, stationary pixels, and the last-to-first mean absolute change relative to ordinary steps for all presets. The threshold is a regression check for this fixture. Visual review remains necessary for other images and for artifacts within the mask.
+Run `node tests/loop.cjs` with Node.js 20+ and FFmpeg on PATH. An optional output path saves the 320 × 200 ripple test GIF. Tests cover phase closure, infinite looping metadata, decoded frame count, stationary pixels, and the last-to-first mean absolute change relative to ordinary steps for all presets. The threshold is a regression check for this fixture. Visual review remains necessary for other images and for artifacts within the mask.

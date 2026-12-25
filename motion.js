@@ -1,61 +1,3 @@
-// Fit color clusters to this image. A click labels similar clusters as
-// positive examples, then spatial connectivity limits the selection.
-function trainColors({data,width,height}) {
-  const n=width*height;
-  const distance=(i,c)=>(data[i]-c[0])**2+(data[i+1]-c[1])**2+(data[i+2]-c[2])**2;
-  const step=Math.max(1,Math.floor(n/10000));
-  const centers=[];
-  function nearest(i) {
-    let best=0, score=Infinity;
-    for (let j=0;j<centers.length;j++) {
-      const d=distance(i,centers[j]);
-      if (d<score) { score=d; best=j; }
-    }
-    return best;
-  }
-  // Farthest point seeding makes repeated selections deterministic.
-  let seed=0;
-  while (centers.length<16) {
-    centers.push(Array.from(data.slice(seed,seed+3)));
-    let max=0;
-    for (let i=0;i<n*4;i+=step*4) {
-      const d=distance(i,centers[nearest(i)]);
-      if (d>max) { max=d; seed=i; }
-    }
-    if (max<100) break;
-  }
-  for (let round=0;round<8;round++) {
-    const sums=centers.map(()=>[0,0,0,0]);
-    for (let i=0;i<n*4;i+=step*4) {
-      const sum=sums[nearest(i)];
-      for (let j=0;j<3;j++) sum[j]+=data[i+j];
-      sum[3]++;
-    }
-    centers.forEach((c,k)=>{
-      if (sums[k][3]) for (let j=0;j<3;j++) c[j]=sums[k][j]/sums[k][3];
-    });
-  }
-  const labels=Uint8Array.from({length:n},(_,i)=>nearest(i*4));
-  return function select(x,y,tolerance,mask) {
-    const start=y*width+x;
-    const allowed=centers.map(c=>distance(start*4,c)<=tolerance*tolerance);
-    allowed[labels[start]]=true;
-    const queue=new Int32Array(n),seen=new Uint8Array(n);
-    let end=0;
-    function visit(i) {
-      if (!seen[i] && allowed[labels[i]]) { queue[end++]=i; seen[i]=1; mask[i]=1; }
-    }
-    visit(start);
-    for (let j=0;j<end;j++) {
-      const i=queue[j];
-      if (i%width) visit(i-1);
-      if (i%width<width-1) visit(i+1);
-      if (i>=width) visit(i-width);
-      if (i<n-width) visit(i+width);
-    }
-  };
-}
-
 // Distance to unselected pixels. Feather only inwards to protect the still.
 function feather(mask,w,h,radius=6) {
   const a=Float32Array.from(mask,v=>v*radius);
@@ -185,4 +127,4 @@ function renderer(scene,mask,mode,strength,direction=0) {
     return out;
   };
 }
-if (typeof module!=='undefined') module.exports={trainColors,feather,renderer};
+if (typeof module!=='undefined') module.exports={feather,renderer};

@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parent
 html = (root / "editor.html").read_text()
 html = html.replace('<link rel="stylesheet" href="style.css">',
                     '<style>\n' + (root / 'style.css').read_text() + '</style>')
-for script in ('lake.js', 'gif.js', 'motion.js', 'app.js'):
+for script in ('lake.js', 'gif.js', 'motion.js', 'selection.js', 'app.js'):
     html = html.replace(f'<script src="{script}"></script>',
                         '<script>\n' + (root / script).read_text() + '</script>')
 (root / 'index.html').write_text(html.replace('<!doctype html>', '''<!doctype html>

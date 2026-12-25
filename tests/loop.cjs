@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {writeFileSync,mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {lake}=require('../lake.js');
-const {trainColors,renderer}=require('../motion.js');
+const {renderer}=require('../motion.js');
 const {gifWriter,animationPalette}=require('../gif.js');
 
 function checkEffects() {
@@ -40,10 +40,6 @@ async function test() {
   checkEffects();
   const scene=lake(320,200);
   const {data,width:w,height:h,mask}=scene;
-  const tiny={width:5,height:1,data:new Uint8ClampedArray([0,0,0,255,4,4,4,255,255,255,255,255,0,0,0,255,0,0,0,255])};
-  const selected=new Uint8Array(5);
-  trainColors(tiny)(0,0,30,selected);
-  assert.deepEqual([...selected],[1,1,0,0,0]);
   for (const mode of ['ripple','sway','drift','flow','glow','sweep','flicker']) {
     const frame=renderer(scene,mask,mode,5);
     const first=frame(0).slice();
