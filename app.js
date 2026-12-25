@@ -76,16 +76,34 @@ function loadScene(image,title) {
 }
 function lock(value) {
   busy=value;
-  for (const id of ['controls','open','play','timeline','export']) el(id).disabled=value;
+  for (const id of ['controls','file','play','timeline','export']) el(id).disabled=value;
   if (!value) el('export').disabled=!mask.some(Boolean);
+}
+async function decodePhoto(file) {
+  if (typeof createImageBitmap==='function') {
+    try { return await createImageBitmap(file); }
+    catch { /* Some browsers only support this format in an image element. */ }
+  }
+  const url=URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve,reject)=>{
+      const img=new Image();
+      img.onload=()=>resolve(img);
+      img.onerror=()=>reject(Error('Choose a readable JPEG, PNG or WebP photo.'));
+      img.src=url;
+    });
+  } finally { URL.revokeObjectURL(url); }
 }
 async function openPhoto(file) {
   if (!file || busy) return;
+  const message=el('importStatus');
   lock(true);
-  resetExport();
+  message.textContent='Opening '+file.name+'…';
+  let img;
   try {
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('Choose a JPEG, PNG or WebP image.');
-    const img=await createImageBitmap(file);
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) &&
+        !/\.(jpe?g|png|webp)$/i.test(file.name)) throw Error('Choose a JPEG, PNG or WebP image.');
+    img=await decodePhoto(file);
     const scale=Math.min(1,800/Math.max(img.width,img.height));
     const temp=document.createElement('canvas');
     temp.width=Math.max(1,Math.round(img.width*scale));
@@ -94,17 +112,27 @@ async function openPhoto(file) {
     c.fillStyle='white';
     c.fillRect(0,0,temp.width,temp.height);
     c.drawImage(img,0,0,temp.width,temp.height);
-    img.close();
     loadScene(c.getImageData(0,0,temp.width,temp.height),file.name);
     baseName=file.name.replace(/\.[^.]+$/,'');
     el('hint').textContent='Select an area, then press Play to preview. Only the highlighted pixels can move.';
-  } catch (e) { statusBox.textContent='Unable to open photo. '+e.message; }
-  finally { lock(false); }
+    message.textContent='';
+  } catch (e) { message.textContent='Unable to open '+file.name+'. '+e.message; }
+  finally {
+    if (img && typeof img.close==='function') img.close();
+    lock(false);
+  }
 }
-el('open').onclick=()=>el('file').click();
-el('file').onchange=e=>{openPhoto(e.target.files[0]); e.target.value='';};
+el('file').onchange=e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  return openPhoto(file);
+};
 document.ondragover=e=>e.preventDefault();
-document.ondrop=e=>{ e.preventDefault(); openPhoto(e.dataTransfer.files[0]); };
+document.ondrop=e=>{ e.preventDefault(); return openPhoto(e.dataTransfer.files[0]); };
+document.onpaste=e=>{
+  const file=e.clipboardData && e.clipboardData.files[0];
+  if (file) { e.preventDefault(); return openPhoto(file); }
+};
 el('play').onclick=()=>playing?pause():play();
 timeline.oninput=()=>{pause();overlay.checked=false;draw(+timeline.value);};
 overlay.onchange=()=>{pause();draw(current);};

@@ -1,14 +1,71 @@
 <!doctype html>
+<!-- Generated from editor.html by build.py. Edit the source files and rebuild. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cinemagraph · Loop editor</title>
-<link rel="stylesheet" href="style.css">
+<style>
+* {box-sizing:border-box}
+body {margin:0 auto;max-width:1250px;padding:0 4%;background:#f6f6f0;color:#202d2a;font:15px/1.45 system-ui,sans-serif;accent-color:#205f53}
+header,.line,h1 {display:flex;align-items:center;gap:12px}
+header,.line {justify-content:space-between}
+header {padding:22px 0;border-bottom:1px solid #dadfd7;margin-bottom:32px}
+h1,h2,legend {margin:0;font-weight:650;letter-spacing:-.04em;font-size:23px}
+h2,legend {font-size:20px;margin-bottom:16px;padding:0}
+button,select,a,#open {border:1px solid #d7dcd6;padding:10px 14px;background:white;color:inherit;border-radius:9px;font:600 14px system-ui;cursor:pointer}
+button:hover,select:hover {border-color:#21584d}
+button:disabled {opacity:.45;cursor:default}
+#open,#export,button[aria-pressed=true],a {background:#194d43;color:white;border-color:#194d43}
+main {display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:30px;align-items:start;padding-bottom:30px}
+section {min-width:0}
+strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small,output {white-space:nowrap;color:#4a655d;font:13px ui-monospace,monospace}
+#stage {background:#1c2425;display:grid;place-items:center;border-radius:14px;overflow:hidden;margin:14px 0;min-height:260px}
+canvas {width:100%;height:auto;touch-action:none;cursor:crosshair;display:block}
+aside {padding:23px;background:white;border-radius:16px;border:1px solid #dfe3da}
+fieldset {border:0;margin:0;padding:0;min-width:0}
+.tools {display:flex;gap:5px}
+.tools button {flex:auto;padding:10px 6px}
+p,#status {font-size:14px;color:#53645e}
+label {display:block;font-weight:550;font-size:14px}
+label output {float:right}
+input[type=range],select {width:100%;display:block;margin:9px 0 19px}
+input[type=range] {cursor:pointer}
+#overlay {margin:0 5px 0 0;vertical-align:middle}
+#undo,#clear {border:0;background:none;padding:5px 0;color:#205f53}
+#play {min-width:84px}
+#timeline {margin:0;min-width:40px}
+hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
+#export,a {display:block;width:100%;text-align:center;font-size:16px;padding:14px;margin-top:8px}
+#status:not(:empty) {margin-top:12px}
+[hidden] {display:none}
+@media(max-width:850px) {
+ main {grid-template-columns:minmax(0,1fr) 282px;gap:15px}
+ aside {padding:15px}
+ body {padding:0 2.5%}
+ header {margin-bottom:18px}
+}
+@media(max-width:690px) {
+ main {grid-template-columns:1fr}
+ h1 {font-size:19px;gap:6px}
+ #open {padding:10px}
+ #stage {min-height:150px}
+}
+
+#open {position:relative;overflow:hidden;white-space:nowrap}
+#open:focus-within {outline:3px solid #529f8b;outline-offset:3px}
+#file {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+#file:disabled {cursor:wait}
+#importStatus:not(:empty) {margin-bottom:16px;padding:12px;background:#ffefd4;color:#613e09;border-radius:8px;overflow-wrap:anywhere}
+</style>
 <header>
   <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
-  <button id="open">＋ &nbsp; Open photo</button>
-  <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  <label id="open">＋ &nbsp; Open photo
+    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+  </label>
 </header>
+<noscript>Open index.html in a browser with JavaScript enabled to edit photos.</noscript>
+<div id="importStatus" role="status"></div>
 <main>
   <section>
     <div class="line"><strong id="name">Stillwater · Demo</strong><small id="size"></small></div>
@@ -18,7 +75,7 @@
       <input id="timeline" aria-label="Loop position" type="range" min="0" max="59" value="0">
       <output id="time">0.00 s</output>
     </div>
-    <p id="hint">Drop a photo onto the editor, or try the demo. Your photos stay on this device.</p>
+    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
   </section>
   <aside>
     <fieldset id="controls">
@@ -47,8 +104,520 @@
     <a id="download" hidden>Save GIF ↓</a>
   </aside>
 </main>
-<script src="lake.js"></script>
-<script src="gif.js"></script>
-<script src="motion.js"></script>
-<script src="app.js"></script>
+<script>
+// A small original landscape, also used as the test fixture.
+function lake(width=640,height=400) {
+  const data=new Uint8ClampedArray(width*height*4);
+  const mask=new Uint8Array(width*height);
+  const mix=(a,b,f)=>a.map((v,j)=>v+(b[j]-v)*Math.min(1,Math.max(0,f)));
+  const {sin,cos}=Math;
+  let seed=41;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const horizon=Math.floor(height*.59);
+  for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+    const i=y*width+x,u=x/width,v=y/height;
+    let rgb;
+    if (y<horizon) {
+      rgb=mix([60,71,118],[255,163,123],v*1.95);
+      const r=Math.hypot((u-.64)*width/height,v-.215);
+      rgb=mix(rgb,[255,219,145],.7*Math.exp(-r*6));
+      if (r<.083) rgb=[255,239,181];
+      for (let k=0;k<4;k++) {
+        const z=u*9+k*11;
+        const ridge=.343+.075*k+.085*sin(z)+.033*sin(3*z)+.011*cos(8*z)+.005*sin(21*z);
+        if (v>ridge) rgb=[[173,97,111],[119,76,104],[63,58,88],[30,40,65]][k];
+      }
+      if (v>.572) rgb=[29,37,58];
+    } else {
+      mask[i]=1;
+      const depth=(y-horizon)/(height-horizon);
+      const f=sin((u*16+v*240)+4*sin(v*91)+cos(u*6))+sin(v*410+u*24+3*sin(v*82));
+      const band=cos(v*380+sin(u*44+v*41))+f;
+      rgb=mix([204,124,112],[31,51,81],depth+.07*f);
+      rgb=mix(rgb,[255,192,113],Math.exp(-Math.abs(u-.64)*12)*.65);
+      if (Math.abs(u-.64)<.015+.085*depth+.035*f && band>.1) rgb=[255,221,149];
+      if (band<-.5) rgb=mix(rgb,[42,48,79],.32);
+      if (u<.26-depth*.5+f*.023 || u>.77+depth*.47+f*.03) rgb=mix(rgb,[39,43,70],.72);
+    }
+    const grain=(random()-.5)*7;
+    for (let j=0;j<3;j++) data[4*i+j]=rgb[j]+grain;
+    data[4*i+3]=255;
+  }
+  return {data,width,height,mask};
+}
+if (typeof module!=='undefined') module.exports={lake};
+</script>
+<script>
+// One palette for the whole animation keeps stationary colors stable.
+function buildPalette(rgba) {
+  const colors = new Map();
+  const key = (r,g,b) => ((r>>3)<<10) | ((g>>3)<<5) | (b>>3);
+  for (let i=0; i<rgba.length; i+=4) {
+    const k = key(rgba[i],rgba[i+1],rgba[i+2]);
+    if (!colors.has(k)) colors.set(k,[0,0,0,0]);
+    const c = colors.get(k);
+    for (let j=0; j<3; j++) c[j]+=rgba[i+j];
+    c[3]++;
+  }
+  function box(points) {
+    const lo=[255,255,255], hi=[0,0,0];
+    let total=0;
+    for (const p of points) {
+      total+=p[3];
+      for (let i=0;i<3;i++) {
+        lo[i]=Math.min(lo[i],p[i]);
+        hi[i]=Math.max(hi[i],p[i]);
+      }
+    }
+    const span=hi.map((v,i)=>v-lo[i]);
+    const width=Math.max(...span);
+    return {points,total,axis:span.indexOf(width),score:width*Math.sqrt(total)};
+  }
+  for (const p of colors.values()) for (let i=0;i<3;i++) p[i]/=p[3];
+  const boxes=[box([...colors.values()])];
+  // Reserve index 255 for transparent, unchanged pixels.
+  while (boxes.length<255) {
+    boxes.sort((a,b)=>b.score-a.score);
+    if (!boxes[0].score) break;
+    const {points,total,axis}=boxes.shift();
+    points.sort((a,b)=>a[axis]-b[axis]);
+    let cut=0, weight=0;
+    while (cut<points.length-1 && weight<total/2) weight+=points[cut++][3];
+    boxes.push(box(points.slice(0,cut)),box(points.slice(cut)));
+  }
+  const table=new Uint8Array(768);
+  boxes.forEach(({points,total},i)=>{
+    for (let j=0;j<3;j++) table[i*3+j]=Math.round(points.reduce((s,p)=>s+p[j]*p[3],0)/total);
+  });
+  const cache=new Int16Array(32768).fill(-1);
+  function index(r,g,b) {
+    const k=key(r,g,b);
+    if (cache[k]>=0) return cache[k];
+    const representative=colors.get(k);
+    if (representative) [r,g,b]=representative;
+    else { r=(r&248)+4; g=(g&248)+4; b=(b&248)+4; }
+    let best=Infinity;
+    for (let i=0;i<boxes.length;i++) {
+      const d=(table[i*3]-r)**2+(table[i*3+1]-g)**2+(table[i*3+2]-b)**2;
+      if (d<best) { best=d; cache[k]=i; }
+    }
+    return cache[k];
+  }
+  return {table,index};
+}
+
+function compress(indices) {
+  const dict=new Map(), bytes=[];
+  let bits=0, used=0, width=9, next=258;
+  function write(code) {
+    bits|=code<<used;
+    used+=width;
+    while (used>=8) { bytes.push(bits&255); bits>>>=8; used-=8; }
+    // Decoder adds the corresponding entry one code after the encoder.
+    if (next===(1<<width) && width<12) width++;
+  }
+  write(256);
+  let prefix=indices[0];
+  for (let i=1;i<indices.length;i++) {
+    const k=prefix*256+indices[i];
+    const match=dict.get(k);
+    if (match!==undefined) { prefix=match; continue; }
+    write(prefix);
+    if (next<4096) dict.set(k,next++);
+    else { write(256); dict.clear(); next=258; width=9; }
+    prefix=indices[i];
+  }
+  write(prefix);
+  write(257);
+  if (used) bytes.push(bits&255);
+  return Uint8Array.from(bytes);
+}
+
+function gifWriter(w,h,source,delay=5) {
+  const palette=buildPalette(source), parts=[];
+  const word=n=>[n&255,n>>8];
+  const push=(...bytes)=>parts.push(Uint8Array.from(bytes));
+  parts.push('GIF89a');
+  push(...word(w),...word(h),247,0,0);
+  parts.push(palette.table);
+  push(33,255,11);
+  parts.push('NETSCAPE2.0');
+  push(3,1,0,0,0);
+  const previous=new Int16Array(w*h).fill(-1);
+  let first=true, changed=false;
+  function add(rgba) {
+    const delta=new Uint8Array(w*h);
+    let l=w,t=h,r=-1,b=-1;
+    for (let i=0;i<delta.length;i++) {
+      const k=i*4;
+      const c=palette.index(rgba[k],rgba[k+1],rgba[k+2]);
+      if (c===previous[i]) { delta[i]=255; continue; }
+      previous[i]=delta[i]=c;
+      const x=i%w,y=Math.floor(i/w);
+      l=Math.min(l,x); t=Math.min(t,y); r=Math.max(r,x); b=Math.max(b,y);
+    }
+    if (r<0) l=t=r=b=0;
+    else if (!first) changed=true;
+    const width=r-l+1,height=b-t+1;
+    const area=new Uint8Array(width*height);
+    for (let y=t;y<=b;y++) area.set(delta.subarray(y*w+l,y*w+r+1),(y-t)*width);
+    push(33,249,4,first?4:5,...word(delay),255,0);
+    push(44,...word(l),...word(t),...word(width),...word(height),0,8);
+    const bytes=compress(area);
+    for (let j=0;j<bytes.length;j+=255) {
+      const block=bytes.subarray(j,j+255);
+      push(block.length);
+      parts.push(block);
+    }
+    push(0);
+    first=false;
+  }
+  function finish() {
+    if (!changed) throw new Error('No visible motion after GIF conversion. Select a textured area or increase strength.');
+    push(59);
+    return new Blob(parts,{type:'image/gif'});
+  }
+  return {add,finish};
+}
+if (typeof module!=='undefined') module.exports={gifWriter};
+</script>
+<script>
+// Fit color clusters to this image. A click labels similar clusters as
+// positive examples, then spatial connectivity limits the selection.
+function trainColors({data,width,height}) {
+  const n=width*height;
+  const distance=(i,c)=>(data[i]-c[0])**2+(data[i+1]-c[1])**2+(data[i+2]-c[2])**2;
+  const step=Math.max(1,Math.floor(n/10000));
+  const centers=[];
+  function nearest(i) {
+    let best=0, score=Infinity;
+    for (let j=0;j<centers.length;j++) {
+      const d=distance(i,centers[j]);
+      if (d<score) { score=d; best=j; }
+    }
+    return best;
+  }
+  // Farthest point seeding makes repeated selections deterministic.
+  let seed=0;
+  while (centers.length<16) {
+    centers.push(Array.from(data.slice(seed,seed+3)));
+    let max=0;
+    for (let i=0;i<n*4;i+=step*4) {
+      const d=distance(i,centers[nearest(i)]);
+      if (d>max) { max=d; seed=i; }
+    }
+    if (max<100) break;
+  }
+  for (let round=0;round<8;round++) {
+    const sums=centers.map(()=>[0,0,0,0]);
+    for (let i=0;i<n*4;i+=step*4) {
+      const sum=sums[nearest(i)];
+      for (let j=0;j<3;j++) sum[j]+=data[i+j];
+      sum[3]++;
+    }
+    centers.forEach((c,k)=>{
+      if (sums[k][3]) for (let j=0;j<3;j++) c[j]=sums[k][j]/sums[k][3];
+    });
+  }
+  const labels=Uint8Array.from({length:n},(_,i)=>nearest(i*4));
+  return function select(x,y,tolerance,mask) {
+    const start=y*width+x;
+    const allowed=centers.map(c=>distance(start*4,c)<=tolerance*tolerance);
+    allowed[labels[start]]=true;
+    const queue=new Int32Array(n),seen=new Uint8Array(n);
+    let end=0;
+    function visit(i) {
+      if (!seen[i] && allowed[labels[i]]) { queue[end++]=i; seen[i]=1; mask[i]=1; }
+    }
+    visit(start);
+    for (let j=0;j<end;j++) {
+      const i=queue[j];
+      if (i%width) visit(i-1);
+      if (i%width<width-1) visit(i+1);
+      if (i>=width) visit(i-width);
+      if (i<n-width) visit(i+width);
+    }
+  };
+}
+
+// Distance to unselected pixels. Feather only inwards to protect the still.
+function feather(mask,w,h,radius=6) {
+  const a=Float32Array.from(mask,v=>v*radius);
+  for (let i=0;i<a.length;i++) {
+    if (i%w) a[i]=Math.min(a[i],a[i-1]+1);
+    if (i>=w) a[i]=Math.min(a[i],a[i-w]+1);
+  }
+  for (let i=a.length-1;i>=0;i--) {
+    if (i%w<w-1) a[i]=Math.min(a[i],a[i+1]+1);
+    if (i<a.length-w) a[i]=Math.min(a[i],a[i+w]+1);
+  }
+  return a.map(v=>v/radius);
+}
+
+function renderer({width:w,height:h,data},mask,mode,strength) {
+  const out=data.slice();
+  const pixels=new Uint32Array(w*h);
+  let count=0;
+  for (let i=0;i<mask.length;i++) if (mask[i]) pixels[count++]=i;
+  const scale=Math.max(w,h)/640;
+  const amp=strength*scale;
+  const weights=feather(mask,w,h,Math.max(6,Math.ceil(amp*1.6)+2));
+  return function frame(phase) {
+    const t=(phase%1)*Math.PI*2;
+    for (let j=0;j<count;j++) {
+      const i=pixels[j],x=i%w,y=Math.floor(i/w),a=amp*weights[i];
+      const u=x/scale,v=y/scale;
+      let dx,dy;
+      if (mode==='ripple') {
+        dx=a*(.55*Math.sin(v*.24-t*2+Math.sin(u*.035))+.3*Math.sin(v*.52+t));
+        dy=a*.35*Math.cos(v*.17-t+u*.033);
+      } else if (mode==='sway') {
+        dx=a*Math.sin(t+v*.014+u*.009);
+        dy=.2*a*Math.cos(t+u*.02);
+      } else {
+        dx=.45*a*Math.sin(v*.042+t+Math.sin(u*.035));
+        dy=a*(.65*Math.sin(u*.052+v*.021+t)+.25*Math.sin(u*.081-t*2));
+      }
+      const sx=Math.max(0,Math.min(w-1,x+dx)),sy=Math.max(0,Math.min(h-1,y+dy));
+      const x0=Math.floor(sx),y0=Math.floor(sy),fx=sx-x0,fy=sy-y0;
+      const p=y0*w+x0,q=x0===w-1?p:p+1,s=y0===h-1?0:w;
+      // Reject samples from outside the mask to prevent edge bleeding.
+      if (!(mask[p]&&mask[q]&&mask[p+s]&&mask[q+s])) {
+        for (let c=0;c<3;c++) out[4*i+c]=data[4*i+c];
+        continue;
+      }
+      for (let c=0;c<3;c++) {
+        const top=data[4*p+c]*(1-fx)+data[4*q+c]*fx;
+        const bottom=data[4*(p+s)+c]*(1-fx)+data[4*(q+s)+c]*fx;
+        out[4*i+c]=top*(1-fy)+bottom*fy;
+      }
+    }
+    return out;
+  };
+}
+if (typeof module!=='undefined') module.exports={trainColors,feather,renderer};
+</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const canvas=el('photo'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const timeline=el('timeline'),overlay=el('overlay'),radius=el('radius');
+const statusBox=el('status'),save=el('download');
+let scene,mask,model,frame,display,undoStack=[],tool='smart',last;
+let playing=false,busy=false,start=0,current=0,total=60,baseName='stillwater';
+
+function resetExport() {
+  if (!save.hidden) URL.revokeObjectURL(save.href);
+  save.hidden=true;
+  statusBox.textContent='';
+}
+function pause() {
+  playing=false;
+  el('play').textContent='▶ Play';
+}
+function play() {
+  overlay.checked=false;
+  playing=true;
+  start=performance.now()-current*50;
+  el('play').textContent='Ⅱ Pause';
+  draw(current);
+}
+function draw(index) {
+  current=index;
+  timeline.value=index;
+  el('time').textContent=(index*.05).toFixed(2)+' s';
+  if (overlay.checked) {
+    display.data.set(scene.data);
+    for (let i=0;i<mask.length;i++) if (mask[i]) {
+      display.data[4*i]*=.48;
+      display.data[4*i+1]=display.data[4*i+1]*.48+125;
+      display.data[4*i+2]=display.data[4*i+2]*.48+105;
+    }
+  } else {
+    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value);
+    display.data.set(frame(index/total));
+  }
+  ctx.putImageData(display,0,0);
+}
+function tick(now) {
+  if (playing) {
+    const next=Math.floor(Math.max(0,now-start)/50)%total;
+    if (next!==current) draw(next);
+  }
+  requestAnimationFrame(tick);
+}
+function update() {
+  resetExport();
+  frame=null;
+  total=20*Number(el('seconds').value);
+  timeline.max=total-1;
+  el('length').textContent=el('seconds').value+' s';
+  el('power').textContent=el('amplitude').value+' / 12';
+  el('undo').disabled=!undoStack.length;
+  el('export').disabled=!mask.some(Boolean);
+  draw(current%total);
+}
+function loadScene(image,title) {
+  pause();
+  scene=image;
+  canvas.width=image.width;
+  canvas.height=image.height;
+  canvas.style.maxWidth=(70*image.width/image.height)+'vh';
+  display=ctx.createImageData(image.width,image.height);
+  mask=image.mask||new Uint8Array(image.width*image.height);
+  model=null;
+  last=null;
+  undoStack=[];
+  el('name').textContent=title;
+  el('size').textContent=image.width+' × '+image.height;
+  current=0;
+  overlay.checked=!image.mask;
+  update();
+}
+function lock(value) {
+  busy=value;
+  for (const id of ['controls','file','play','timeline','export']) el(id).disabled=value;
+  if (!value) el('export').disabled=!mask.some(Boolean);
+}
+async function decodePhoto(file) {
+  if (typeof createImageBitmap==='function') {
+    try { return await createImageBitmap(file); }
+    catch { /* Some browsers only support this format in an image element. */ }
+  }
+  const url=URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve,reject)=>{
+      const img=new Image();
+      img.onload=()=>resolve(img);
+      img.onerror=()=>reject(Error('Choose a readable JPEG, PNG or WebP photo.'));
+      img.src=url;
+    });
+  } finally { URL.revokeObjectURL(url); }
+}
+async function openPhoto(file) {
+  if (!file || busy) return;
+  const message=el('importStatus');
+  lock(true);
+  message.textContent='Opening '+file.name+'…';
+  let img;
+  try {
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) &&
+        !/\.(jpe?g|png|webp)$/i.test(file.name)) throw Error('Choose a JPEG, PNG or WebP image.');
+    img=await decodePhoto(file);
+    const scale=Math.min(1,800/Math.max(img.width,img.height));
+    const temp=document.createElement('canvas');
+    temp.width=Math.max(1,Math.round(img.width*scale));
+    temp.height=Math.max(1,Math.round(img.height*scale));
+    const c=temp.getContext('2d');
+    c.fillStyle='white';
+    c.fillRect(0,0,temp.width,temp.height);
+    c.drawImage(img,0,0,temp.width,temp.height);
+    loadScene(c.getImageData(0,0,temp.width,temp.height),file.name);
+    baseName=file.name.replace(/\.[^.]+$/,'');
+    el('hint').textContent='Select an area, then press Play to preview. Only the highlighted pixels can move.';
+    message.textContent='';
+  } catch (e) { message.textContent='Unable to open '+file.name+'. '+e.message; }
+  finally {
+    if (img && typeof img.close==='function') img.close();
+    lock(false);
+  }
+}
+el('file').onchange=e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  return openPhoto(file);
+};
+document.ondragover=e=>e.preventDefault();
+document.ondrop=e=>{ e.preventDefault(); return openPhoto(e.dataTransfer.files[0]); };
+document.onpaste=e=>{
+  const file=e.clipboardData && e.clipboardData.files[0];
+  if (file) { e.preventDefault(); return openPhoto(file); }
+};
+el('play').onclick=()=>playing?pause():play();
+timeline.oninput=()=>{pause();overlay.checked=false;draw(+timeline.value);};
+overlay.onchange=()=>{pause();draw(current);};
+for (const id of ['mode','amplitude','seconds']) el(id).oninput=()=>{
+  overlay.checked=false;
+  update();
+  if (!playing && mask.some(Boolean)) play();
+};
+
+const tools=['smart','brush','erase'];
+const sizes={smart:45,brush:24,erase:24};
+radius.oninput=()=>{sizes[tool]=+radius.value;el('amount').textContent=radius.value;};
+for (const id of tools) el(id).onclick=()=>{
+  tool=id;
+  for (const name of tools) el(name).setAttribute('aria-pressed',String(name===id));
+  el('adjust').firstChild.nodeValue=id==='smart'?'Color range ':'Brush radius ';
+  radius.value=sizes[id];
+  radius.oninput();
+  el('help').textContent=id==='smart'?'Click to add a region of similar colors. Use Paint to fill gaps.':
+    id==='brush'?'Drag over the parts you want to animate.':'Drag to keep details still.';
+  pause();overlay.checked=true;draw(current);
+};
+function remember() {
+  undoStack.push(mask.slice());
+  if (undoStack.length>15) undoStack.shift();
+  pause();overlay.checked=true;
+}
+el('clear').onclick=()=>{ remember();mask.fill(0);update(); };
+el('undo').onclick=()=>{ pause();overlay.checked=true;mask=undoStack.pop();update(); };
+function point(e) {
+  const r=canvas.getBoundingClientRect();
+  return [Math.max(0,Math.min(scene.width-1,Math.floor((e.clientX-r.left)*scene.width/r.width))),
+          Math.max(0,Math.min(scene.height-1,Math.floor((e.clientY-r.top)*scene.height/r.height)))];
+}
+function stroke(x,y) {
+  const [x0,y0]=last||[x,y],r=+radius.value;
+  const steps=Math.max(1,Math.ceil(Math.hypot(x-x0,y-y0)/(r*.4)));
+  for (let i=1;i<=steps;i++) {
+    const cx=Math.round(x0+(x-x0)*i/steps),cy=Math.round(y0+(y-y0)*i/steps);
+    for (let row=Math.max(0,cy-r);row<=Math.min(scene.height-1,cy+r);row++) {
+      const dx=Math.floor(Math.sqrt(r*r-(row-cy)**2));
+      mask.fill(tool==='brush'?1:0,row*scene.width+Math.max(0,cx-dx),row*scene.width+Math.min(scene.width,cx+dx+1));
+    }
+  }
+  last=[x,y];
+  update();
+}
+canvas.onpointerdown=e=>{
+  if (busy || !e.isPrimary || e.button!==0) return;
+  remember();
+  const [x,y]=point(e);
+  if (tool==='smart') {
+    if (!model) model=trainColors(scene);
+    model(x,y,+radius.value,mask);
+    update();
+  } else { canvas.setPointerCapture(e.pointerId);stroke(x,y); }
+};
+canvas.onpointermove=e=>{if (last && e.isPrimary && !busy) stroke(...point(e));};
+canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>{if(e.isPrimary) last=null;};
+
+el('export').onclick=async()=>{
+  pause();
+  lock(true);
+  resetExport();
+  overlay.checked=false;
+  draw(0);
+  try {
+    const gif=gifWriter(scene.width,scene.height,scene.data);
+    for (let i=0;i<total;i++) {
+      gif.add(frame(i/total));
+      if (i%3===0) {
+        statusBox.textContent='Rendering '+(i+1)+' of '+total+' frames…';
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    }
+    const blob=gif.finish();
+    save.href=URL.createObjectURL(blob);
+    save.download=baseName+'-loop.gif';
+    save.hidden=false;
+    statusBox.textContent=total+' frames · '+(blob.size/1e6).toFixed(2)+' MB';
+  } catch(e) {statusBox.textContent=e.message;}
+  finally {lock(false);play();}
+};
+loadScene(lake(),'Stillwater · Demo');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+requestAnimationFrame(tick);
+</script>
 </html>

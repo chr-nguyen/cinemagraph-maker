@@ -6,7 +6,7 @@ Open [index.html](index.html) directly in a modern desktop browser. The editor r
 
 ## Try it
 
-1. Open or drop a JPEG, PNG or WebP. The editor resizes photos to fit within 800 × 800 pixels and composites transparency on white.
+1. Use **Open photo**, drag a JPEG, PNG or WebP onto the editor, or paste a copied image. If a preview blocks the file chooser, open the standalone index.html directly in Firefox or Chromium. The editor resizes photos to fit within 800 × 800 pixels and composites transparency on white.
 2. Click the water or another textured surface with **Smart pick**. Increase Color range before clicking to pick up more shades. Click again to add another region, or use Paint and Erase to refine the mask.
 3. Press **Play**. Start with Water ripples for reflections, Gentle sway for leaves, or Soft drift for clouds. Try low strength first. A longer duration slows the cycle.
 4. Choose **Export GIF**, then **Save GIF**. Watch the saved result over several cycles. GIF color reduction can hide subtle motion or introduce banding.
@@ -21,6 +21,12 @@ A loop needs continuity in position and speed. A repeated endpoint holds the sam
 
 **Next research direction.** [Holynski et al., CVPR 2021](https://eulerian.cs.washington.edu/) estimate a flow field from one photo and blend forward and backward motion in feature space. For a waterfall, that could preserve continuous downstream motion where simple back-and-forth playback would visibly reverse gravity. A future learned flow model could supply motion within the editable mask. The current editor does not include their model or weights.
 
+## Development
+
+Edit editor.html, style.css and the JavaScript files. Run `python3 build.py` to refresh the self-contained index.html. This keeps the editor usable when the browser can only read the selected HTML file.
+
 ## Verification
+
+Run `node tests/import.cjs` with Node.js 20+ and FFmpeg to exercise the bundled editor with simulated file selection, drop and paste events. To check the native picker, open index.html in a desktop browser, click **Open photo**, select a photo and verify its filename and image replace the demo. Repeat with the same file.
 
 Run `node tests/loop.cjs` with Node.js 20+ and FFmpeg on PATH. An optional output path saves the 320 × 200 ripple test GIF. Tests cover connected selection, phase closure, infinite looping metadata, decoded frame count, stationary pixels, and the last-to-first mean absolute change relative to ordinary steps for all presets. The threshold is a regression check for this fixture. Visual review remains necessary for other images and for artifacts within the mask.

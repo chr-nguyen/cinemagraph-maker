@@ -5,7 +5,7 @@ header,.line {justify-content:space-between}
 header {padding:22px 0;border-bottom:1px solid #dadfd7;margin-bottom:32px}
 h1,h2,legend {margin:0;font-weight:650;letter-spacing:-.04em;font-size:23px}
 h2,legend {font-size:20px;margin-bottom:16px;padding:0}
-button,select,a {border:1px solid #d7dcd6;padding:10px 14px;background:white;color:inherit;border-radius:9px;font:600 14px system-ui;cursor:pointer}
+button,select,a,#open {border:1px solid #d7dcd6;padding:10px 14px;background:white;color:inherit;border-radius:9px;font:600 14px system-ui;cursor:pointer}
 button:hover,select:hover {border-color:#21584d}
 button:disabled {opacity:.45;cursor:default}
 #open,#export,button[aria-pressed=true],a {background:#194d43;color:white;border-color:#194d43}
@@ -44,3 +44,9 @@ hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
  #open {padding:10px}
  #stage {min-height:150px}
 }
+
+#open {position:relative;overflow:hidden;white-space:nowrap}
+#open:focus-within {outline:3px solid #529f8b;outline-offset:3px}
+#file {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+#file:disabled {cursor:wait}
+#importStatus:not(:empty) {margin-bottom:16px;padding:12px;background:#ffefd4;color:#613e09;border-radius:8px;overflow-wrap:anywhere}

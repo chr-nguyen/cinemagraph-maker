@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinemagraph · Loop editor</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
+  <label id="open">＋ &nbsp; Open photo
+    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+  </label>
+</header>
+<noscript>Open index.html in a browser with JavaScript enabled to edit photos.</noscript>
+<div id="importStatus" role="status"></div>
+<main>
+  <section>
+    <div class="line"><strong id="name">Stillwater · Demo</strong><small id="size"></small></div>
+    <div id="stage"><canvas id="photo" aria-label="Image editor. Click or paint to select the area to animate."></canvas></div>
+    <div class="line transport">
+      <button id="play">Ⅱ Pause</button>
+      <input id="timeline" aria-label="Loop position" type="range" min="0" max="59" value="0">
+      <output id="time">0.00 s</output>
+    </div>
+    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
+  </section>
+  <aside>
+    <fieldset id="controls">
+      <legend>Motion area</legend>
+      <div class="tools">
+        <button id="smart" aria-pressed="true">Smart pick</button>
+        <button id="brush" aria-pressed="false">Paint</button>
+        <button id="erase" aria-pressed="false">Erase</button>
+      </div>
+      <p id="help">Click to add a region of similar colors. Use Paint to fill gaps.</p>
+      <label id="adjust">Color range <output id="amount">45</output><input type="range" id="radius" min="5" max="140" value="45"></label>
+      <div class="line">
+        <label><input id="overlay" type="checkbox"> Show mask</label>
+        <button id="undo" disabled>Undo</button><button id="clear">Clear</button>
+      </div>
+      <hr>
+      <h2>Loop settings</h2>
+      <label>Motion
+        <select id="mode"><option value="ripple">Water ripples</option><option value="sway">Gentle sway</option><option value="drift">Soft drift</option></select>
+      </label>
+      <label>Strength <output id="power"></output><input type="range" id="amplitude" min="1" max="12" value="5"></label>
+      <label>Duration <output id="length"></output><input type="range" id="seconds" min="2" max="6" value="3"></label>
+    </fieldset>
+    <button id="export">Export GIF ↓</button>
+    <div id="status" role="status"></div>
+    <a id="download" hidden>Save GIF ↓</a>
+  </aside>
+</main>
+<script src="lake.js"></script>
+<script src="gif.js"></script>
+<script src="motion.js"></script>
+<script src="app.js"></script>
+</html>
