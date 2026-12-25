@@ -57,6 +57,7 @@ hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
 #file {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
 #file:disabled {cursor:wait}
 #importStatus:not(:empty) {margin-bottom:16px;padding:12px;background:#ffefd4;color:#613e09;border-radius:8px;overflow-wrap:anywhere}
+#effectHelp {margin:-8px 0 16px}
 </style>
 <header>
   <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
@@ -93,8 +94,33 @@ hr {border:0;border-top:1px solid #e1e6dd;margin:20px 0}
       </div>
       <hr>
       <h2>Loop settings</h2>
-      <label>Motion
-        <select id="mode"><option value="ripple">Water ripples</option><option value="sway">Gentle sway</option><option value="drift">Soft drift</option></select>
+      <label>Effect
+        <select id="mode">
+          <optgroup label="Motion">
+            <option value="ripple">Water ripples</option>
+            <option value="flow">Directional flow</option>
+            <option value="sway">Gentle sway</option>
+            <option value="drift">Soft drift</option>
+          </optgroup>
+          <optgroup label="Light">
+            <option value="glow">Pulsing glow</option>
+            <option value="flicker">Lamp flicker</option>
+            <option value="sweep">Light sweep</option>
+          </optgroup>
+        </select>
+      </label>
+      <p id="effectHelp">Try reflections on a lake or pool.</p>
+      <label id="directionControl" hidden>Direction
+        <select id="direction">
+          <option value="0">→ Right</option>
+          <option value="45">↘ Down and right</option>
+          <option value="90">↓ Down</option>
+          <option value="135">↙ Down and left</option>
+          <option value="180">← Left</option>
+          <option value="225">↖ Up and left</option>
+          <option value="270">↑ Up</option>
+          <option value="315">↗ Up and right</option>
+        </select>
       </label>
       <label>Strength <output id="power"></output><input type="range" id="amplitude" min="1" max="12" value="5"></label>
       <label>Duration <output id="length"></output><input type="range" id="seconds" min="2" max="6" value="3"></label>
@@ -148,6 +174,25 @@ function lake(width=640,height=400) {
 if (typeof module!=='undefined') module.exports={lake};
 </script>
 <script>
+// Include colors that only appear during the effect, especially on flat artwork.
+// Sample at most 8192 selected pixels per phase and keep the full still.
+function animationPalette(scene,mask,frame) {
+  const indices=[];
+  for (let i=0;i<mask.length;i++) if (mask[i]) indices.push(4*i);
+  const n=Math.min(8192,indices.length), phases=12;
+  const samples=new Uint8ClampedArray(scene.data.length+4*n*phases);
+  samples.set(scene.data);
+  let k=scene.data.length;
+  for (let j=0;j<phases;j++) {
+    const rgba=frame(j/phases);
+    for (let i=0;i<n;i++) {
+      const offset=indices[Math.floor(i*indices.length/n)];
+      for (let c=0;c<4;c++) samples[k++]=rgba[offset+c];
+    }
+  }
+  return samples;
+}
+
 // One palette for the whole animation keeps stationary colors stable.
 function buildPalette(rgba) {
   const colors = new Map();
@@ -279,7 +324,7 @@ function gifWriter(w,h,source,delay=5) {
   }
   return {add,finish};
 }
-if (typeof module!=='undefined') module.exports={gifWriter};
+if (typeof module!=='undefined') module.exports={gifWriter,animationPalette};
 </script>
 <script>
 // Fit color clusters to this image. A click labels similar clusters as
@@ -354,11 +399,85 @@ function feather(mask,w,h,radius=6) {
   return a.map(v=>v/radius);
 }
 
-function renderer({width:w,height:h,data},mask,mode,strength) {
+// Two copies of the texture travel in the same direction, one cycle apart.
+// The cosine blend hides each copy's reset and preserves velocity at the seam.
+function flowRenderer({width:w,height:h,data},mask,pixels,strength,angle) {
+  const out=data.slice();
+  const distance=strength*4*Math.max(w,h)/640;
+  const vx=Math.cos(angle)*distance,vy=Math.sin(angle)*distance;
+  const edge=feather(mask,w,h,Math.max(3,Math.ceil(distance*.65)));
+  function sample(i,dx,dy,weight) {
+    const x=Math.max(0,Math.min(w-1,i%w+dx));
+    const y=Math.max(0,Math.min(h-1,Math.floor(i/w)+dy));
+    const u=Math.floor(x),v=Math.floor(y),fx=x-u,fy=y-v;
+    const p=v*w+u,q=u<w-1?p+1:p,r=v<h-1?w:0;
+    const a=(1-fx)*(1-fy)*mask[p],b=fx*(1-fy)*mask[q];
+    const c=(1-fx)*fy*mask[p+r],d=fx*fy*mask[q+r];
+    const original=1-a-b-c-d;
+    for (let k=0;k<3;k++) {
+      const color=a*data[p*4+k]+b*data[q*4+k]+c*data[(p+r)*4+k]+d*data[(q+r)*4+k]+original*data[i*4+k];
+      mixed[k]+=weight*color;
+    }
+  }
+  const mixed=new Float64Array(3);
+  return phase=>{
+    const f=phase%1, blend=.5-.5*Math.cos(2*Math.PI*f);
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j],s=edge[i];
+      mixed.fill(0);
+      sample(i,-vx*f*s,-vy*f*s,1-blend);
+      sample(i,vx*(1-f)*s,vy*(1-f)*s,blend);
+      for (let k=0;k<3;k++) out[i*4+k]=mixed[k];
+    }
+    return out;
+  };
+}
+
+function lightRenderer({width:w,height:h,data},mask,pixels,mode,strength,angle) {
+  const out=data.slice(),edge=feather(mask,w,h,3);
+  const position=new Float32Array(pixels.length);
+  let low=Infinity,high=-Infinity;
+  if (mode==='sweep') {
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j];
+      position[j]=i%w*Math.cos(angle)+Math.floor(i/w)*Math.sin(angle);
+      low=Math.min(low,position[j]);
+      high=Math.max(high,position[j]);
+    }
+  }
+  return phase=>{
+    const t=2*Math.PI*(phase%1);
+    const pulse=Math.sin(t);
+    // Integer harmonics give an irregular lamp a repeatable cycle.
+    const flicker=.42*Math.sin(3*t+.7)+.3*Math.sin(5*t+2)+.18*Math.cos(7*t)+.1*Math.sin(9*t);
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j];
+      let light=mode==='glow'?pulse:flicker;
+      if (mode==='sweep') {
+        const offset=2*Math.PI*(position[j]-low)/Math.max(1,high-low);
+        light=Math.exp(9*(Math.cos(offset-t)-1));
+      }
+      const gain=light*(strength/12)*(.35+.65*edge[i]);
+      for (let c=0;c<3;c++) {
+        const base=data[i*4+c];
+        out[i*4+c]=base+gain*(gain<0?base:255-base);
+      }
+    }
+    return out;
+  };
+}
+
+function renderer(scene,mask,mode,strength,direction=0) {
+  const {width:w,height:h,data}=scene;
   const out=data.slice();
   const pixels=new Uint32Array(w*h);
   let count=0;
   for (let i=0;i<mask.length;i++) if (mask[i]) pixels[count++]=i;
+  const angle=direction*Math.PI/180;
+  if (mode==='flow') return flowRenderer(scene,mask,pixels.subarray(0,count),strength,angle);
+  if (['sweep','glow','flicker'].includes(mode)) {
+    return lightRenderer(scene,mask,pixels.subarray(0,count),mode,strength,angle);
+  }
   const scale=Math.max(w,h)/640;
   const amp=strength*scale;
   const weights=feather(mask,w,h,Math.max(6,Math.ceil(amp*1.6)+2));
@@ -434,7 +553,7 @@ function draw(index) {
       display.data[4*i+2]=display.data[4*i+2]*.48+105;
     }
   } else {
-    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value);
+    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value,+el('direction').value);
     display.data.set(frame(index/total));
   }
   ctx.putImageData(display,0,0);
@@ -536,7 +655,19 @@ document.onpaste=e=>{
 el('play').onclick=()=>playing?pause():play();
 timeline.oninput=()=>{pause();overlay.checked=false;draw(+timeline.value);};
 overlay.onchange=()=>{pause();draw(current);};
-for (const id of ['mode','amplitude','seconds']) el(id).oninput=()=>{
+const effectTips={
+  ripple:'Try reflections on a lake or pool.',
+  flow:'Pick a broad texture like mist or running water. Lower strength if edges double.',
+  sway:'Try a cluster of leaves or a loose curtain.',
+  drift:'Add a gentle rolling motion to clouds or steam.',
+  glow:'Select a sign or window to slowly brighten and dim.',
+  flicker:'Select a candle or lamplight for an uneven shimmer.',
+  sweep:'Send a highlight across glass, metal or lettering.'
+};
+for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
+  const effect=el('mode').value;
+  el('directionControl').hidden=!['flow','sweep'].includes(effect);
+  el('effectHelp').textContent=effectTips[effect];
   overlay.checked=false;
   update();
   if (!playing && mask.some(Boolean)) play();
@@ -600,7 +731,13 @@ el('export').onclick=async()=>{
   overlay.checked=false;
   draw(0);
   try {
-    const gif=gifWriter(scene.width,scene.height,scene.data);
+    let colors=scene.data;
+    if (['glow','flicker','sweep'].includes(el('mode').value)) {
+      statusBox.textContent='Sampling light and color…';
+      await new Promise(resolve=>setTimeout(resolve,0));
+      colors=animationPalette(scene,mask,frame);
+    }
+    const gif=gifWriter(scene.width,scene.height,colors);
     for (let i=0;i<total;i++) {
       gif.add(frame(i/total));
       if (i%3===0) {

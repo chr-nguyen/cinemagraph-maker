@@ -70,11 +70,85 @@ function feather(mask,w,h,radius=6) {
   return a.map(v=>v/radius);
 }
 
-function renderer({width:w,height:h,data},mask,mode,strength) {
+// Two copies of the texture travel in the same direction, one cycle apart.
+// The cosine blend hides each copy's reset and preserves velocity at the seam.
+function flowRenderer({width:w,height:h,data},mask,pixels,strength,angle) {
+  const out=data.slice();
+  const distance=strength*4*Math.max(w,h)/640;
+  const vx=Math.cos(angle)*distance,vy=Math.sin(angle)*distance;
+  const edge=feather(mask,w,h,Math.max(3,Math.ceil(distance*.65)));
+  function sample(i,dx,dy,weight) {
+    const x=Math.max(0,Math.min(w-1,i%w+dx));
+    const y=Math.max(0,Math.min(h-1,Math.floor(i/w)+dy));
+    const u=Math.floor(x),v=Math.floor(y),fx=x-u,fy=y-v;
+    const p=v*w+u,q=u<w-1?p+1:p,r=v<h-1?w:0;
+    const a=(1-fx)*(1-fy)*mask[p],b=fx*(1-fy)*mask[q];
+    const c=(1-fx)*fy*mask[p+r],d=fx*fy*mask[q+r];
+    const original=1-a-b-c-d;
+    for (let k=0;k<3;k++) {
+      const color=a*data[p*4+k]+b*data[q*4+k]+c*data[(p+r)*4+k]+d*data[(q+r)*4+k]+original*data[i*4+k];
+      mixed[k]+=weight*color;
+    }
+  }
+  const mixed=new Float64Array(3);
+  return phase=>{
+    const f=phase%1, blend=.5-.5*Math.cos(Math.PI*f);
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j],s=edge[i];
+      mixed.fill(0);
+      sample(i,-vx*f*s,-vy*f*s,1-blend);
+      sample(i,vx*(1-f)*s,vy*(1-f)*s,blend);
+      for (let k=0;k<3;k++) out[i*4+k]=mixed[k];
+    }
+    return out;
+  };
+}
+
+function lightRenderer({width:w,height:h,data},mask,pixels,mode,strength,angle) {
+  const out=data.slice(),edge=feather(mask,w,h,3);
+  const position=new Float32Array(pixels.length);
+  let low=Infinity,high=-Infinity;
+  if (mode==='sweep') {
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j];
+      position[j]=i%w*Math.cos(angle)+Math.floor(i/w)*Math.sin(angle);
+      low=Math.min(low,position[j]);
+      high=Math.max(high,position[j]);
+    }
+  }
+  return phase=>{
+    const t=2*Math.PI*(phase%1);
+    const pulse=Math.sin(t);
+    // Integer harmonics give an irregular lamp a repeatable cycle.
+    const flicker=.44*Math.sin(2*t+.7)+.32*Math.sin(3*t+2)+.16*Math.cos(5*t)+.08*Math.sin(7*t+1.7);
+    for (let j=0;j<pixels.length;j++) {
+      const i=pixels[j];
+      let light=mode==='glow'?pulse:flicker;
+      if (mode==='sweep') {
+        const offset=2*Math.PI*(position[j]-low)/Math.max(1,high-low);
+        light=Math.exp(9*(Math.cos(offset-t)-1));
+      }
+      const gain=light*(strength/12)*(.35+.65*edge[i]);
+      for (let c=0;c<3;c++) {
+        const base=data[i*4+c];
+        out[i*4+c]=base+gain*(gain<0?base:255-base);
+      }
+    }
+    return out;
+  };
+}
+
+function renderer(scene,mask,mode,strength,direction=0) {
+  const {width:w,height:h,data}=scene;
   const out=data.slice();
   const pixels=new Uint32Array(w*h);
   let count=0;
   for (let i=0;i<mask.length;i++) if (mask[i]) pixels[count++]=i;
+  const angle=direction*Math.PI/180;
+  if (mode==='flow') return flowRenderer(scene,mask,pixels.subarray(0,count),strength,angle);
+  if (['sweep','glow','flicker'].includes(mode)) {
+    return lightRenderer(scene,mask,pixels.subarray(0,count),mode,strength,angle);
+  }
   const scale=Math.max(w,h)/640;
   const amp=strength*scale;
   const weights=feather(mask,w,h,Math.max(6,Math.ceil(amp*1.6)+2));

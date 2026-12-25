@@ -1,3 +1,22 @@
+// Include colors that only appear during the effect, especially on flat artwork.
+// Sample at most 8192 selected pixels per phase and keep the full still.
+function animationPalette(scene,mask,frame) {
+  const indices=[];
+  for (let i=0;i<mask.length;i++) if (mask[i]) indices.push(4*i);
+  const n=Math.min(8192,indices.length), phases=12;
+  const samples=new Uint8ClampedArray(scene.data.length+4*n*phases);
+  samples.set(scene.data);
+  let k=scene.data.length;
+  for (let j=0;j<phases;j++) {
+    const rgba=frame(j/phases);
+    for (let i=0;i<n;i++) {
+      const offset=indices[Math.floor(i*indices.length/n)];
+      for (let c=0;c<4;c++) samples[k++]=rgba[offset+c];
+    }
+  }
+  return samples;
+}
+
 // One palette for the whole animation keeps stationary colors stable.
 function buildPalette(rgba) {
   const colors = new Map();
@@ -129,4 +148,4 @@ function gifWriter(w,h,source,delay=5) {
   }
   return {add,finish};
 }
-if (typeof module!=='undefined') module.exports={gifWriter};
+if (typeof module!=='undefined') module.exports={gifWriter,animationPalette};

@@ -37,6 +37,13 @@ const sandbox={document,performance,URL,Blob,requestAnimationFrame(){},matchMedi
 async function run(){
   vm.createContext(sandbox);
   for(const [,source] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(source,sandbox);
+  elements.direction.value='90';
+  for (const mode of ['flow','sweep','glow','flicker','ripple']) {
+    elements.mode.value=mode;
+    elements.mode.oninput();
+    assert.equal(elements.directionControl.hidden,!['flow','sweep'].includes(mode));
+    assert.ok(elements.effectHelp.textContent);
+  }
   convert('-f','lavfi','-i','testsrc=size=64x48','-frames:v','1',dir+'/fixture.png');
   const file=new File([fs.readFileSync(dir+'/fixture.png')],'photo.PNG',{type:''});
   const picker=elements.file;

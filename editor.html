@@ -39,8 +39,33 @@
       </div>
       <hr>
       <h2>Loop settings</h2>
-      <label>Motion
-        <select id="mode"><option value="ripple">Water ripples</option><option value="sway">Gentle sway</option><option value="drift">Soft drift</option></select>
+      <label>Effect
+        <select id="mode">
+          <optgroup label="Motion">
+            <option value="ripple">Water ripples</option>
+            <option value="flow">Directional flow</option>
+            <option value="sway">Gentle sway</option>
+            <option value="drift">Soft drift</option>
+          </optgroup>
+          <optgroup label="Light">
+            <option value="glow">Pulsing glow</option>
+            <option value="flicker">Lamp flicker</option>
+            <option value="sweep">Light sweep</option>
+          </optgroup>
+        </select>
+      </label>
+      <p id="effectHelp">Try reflections on a lake or pool.</p>
+      <label id="directionControl" hidden>Direction
+        <select id="direction">
+          <option value="0">→ Right</option>
+          <option value="45">↘ Down and right</option>
+          <option value="90">↓ Down</option>
+          <option value="135">↙ Down and left</option>
+          <option value="180">← Left</option>
+          <option value="225">↖ Up and left</option>
+          <option value="270">↑ Up</option>
+          <option value="315">↗ Up and right</option>
+        </select>
       </label>
       <label>Strength <output id="power"></output><input type="range" id="amplitude" min="1" max="12" value="5"></label>
       <label>Duration <output id="length"></output><input type="range" id="seconds" min="2" max="6" value="3"></label>

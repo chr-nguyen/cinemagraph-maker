@@ -8,8 +8,22 @@ Open [index.html](index.html) directly in a modern desktop browser. The editor r
 
 1. Use **Open photo**, drag a JPEG, PNG or WebP onto the editor, or paste a copied image. If a preview blocks the file chooser, open the standalone index.html directly in Firefox or Chromium. The editor resizes photos to fit within 800 × 800 pixels and composites transparency on white.
 2. Click the water or another textured surface with **Smart pick**. Increase Color range before clicking to pick up more shades. Click again to add another region, or use Paint and Erase to refine the mask.
-3. Press **Play**. Start with Water ripples for reflections, Gentle sway for leaves, or Soft drift for clouds. Try low strength first. A longer duration slows the cycle.
+3. Choose an **Effect** and press **Play**. Try low strength first. A longer duration slows the cycle.
 4. Choose **Export GIF**, then **Save GIF**. Watch the saved result over several cycles. GIF color reduction can hide subtle motion or introduce banding.
+
+## Choosing an effect
+
+| Effect | Try it on | What it does |
+| --- | --- | --- |
+| Directional flow | Mist, fog or a stream | Blends two moving copies in one of eight directions. Reduce strength if detail appears doubled. |
+| Light sweep | Metal, glass or text | Moves a band of light across the selection in the chosen direction. |
+| Pulsing glow | A window or a sign | Brightens and dims the whole selection smoothly. |
+| Lamp flicker | Candlelight | Varies brightness with an uneven, repeating rhythm. |
+| Water ripples | Reflections | Simulates small waves. |
+| Gentle sway | Leaves or fabric | Moves side to side. |
+| Soft drift | Steam | Rolls and curls. |
+
+Each selection uses one effect at a time. Lighting effects sample colors from twelve phases for the shared GIF palette. For an easy demo, switch the lake to **Light sweep** and try different directions.
 
 ## Research and design
 
@@ -17,7 +31,7 @@ A cinemagraph combines a still composition with repeating movement in selected r
 
 A loop needs continuity in position and speed. A repeated endpoint holds the same pose for two frame intervals. Instead, the renderer evaluates periodic displacements at phases 0, 1/N, …, (N−1)/N. Playback supplies phase 1 by returning to frame zero. Each frame lasts five hundredths of a second, using the timing units in the [GIF89a specification](https://www.w3.org/Graphics/GIF/spec-gif89a.txt). A shared palette and transparent deltas keep stationary pixels stable. Preview shows the pre-quantized frames.
 
-**What learns from the photo?** Smart pick fits up to 16 color clusters with k-means and selects connected pixels in clusters similar to the clicked color. It can confuse nearby objects of similar color. The motion itself comes from periodic sampling of the original image. This prototype cannot infer object behavior, reveal hidden details or create natural facial motion.
+**What learns from the photo?** Smart pick fits up to 16 color clusters with k-means and selects connected pixels in clusters similar to the clicked color. It can confuse nearby objects of similar color. The effects use periodic changes in texture position or light intensity. This prototype cannot infer object behavior, reveal hidden details or create natural facial motion.
 
 **Next research direction.** [Holynski et al., CVPR 2021](https://eulerian.cs.washington.edu/) estimate a flow field from one photo and blend forward and backward motion in feature space. For a waterfall, that could preserve continuous downstream motion where simple back-and-forth playback would visibly reverse gravity. A future learned flow model could supply motion within the editable mask. The current editor does not include their model or weights.
 

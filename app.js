@@ -34,7 +34,7 @@ function draw(index) {
       display.data[4*i+2]=display.data[4*i+2]*.48+105;
     }
   } else {
-    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value);
+    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value,+el('direction').value);
     display.data.set(frame(index/total));
   }
   ctx.putImageData(display,0,0);
@@ -136,7 +136,19 @@ document.onpaste=e=>{
 el('play').onclick=()=>playing?pause():play();
 timeline.oninput=()=>{pause();overlay.checked=false;draw(+timeline.value);};
 overlay.onchange=()=>{pause();draw(current);};
-for (const id of ['mode','amplitude','seconds']) el(id).oninput=()=>{
+const effectTips={
+  ripple:'Try reflections on a lake or pool.',
+  flow:'Pick a broad texture like mist or running water. Lower strength if edges double.',
+  sway:'Try a cluster of leaves or a loose curtain.',
+  drift:'Add a gentle rolling motion to clouds or steam.',
+  glow:'Select a sign or window to slowly brighten and dim.',
+  flicker:'Select a candle or lamplight for an uneven shimmer.',
+  sweep:'Send a highlight across glass, metal or lettering.'
+};
+for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
+  const effect=el('mode').value;
+  el('directionControl').hidden=!['flow','sweep'].includes(effect);
+  el('effectHelp').textContent=effectTips[effect];
   overlay.checked=false;
   update();
   if (!playing && mask.some(Boolean)) play();
@@ -200,7 +212,13 @@ el('export').onclick=async()=>{
   overlay.checked=false;
   draw(0);
   try {
-    const gif=gifWriter(scene.width,scene.height,scene.data);
+    let colors=scene.data;
+    if (['glow','flicker','sweep'].includes(el('mode').value)) {
+      statusBox.textContent='Sampling light and color…';
+      await new Promise(resolve=>setTimeout(resolve,0));
+      colors=animationPalette(scene,mask,frame);
+    }
+    const gif=gifWriter(scene.width,scene.height,colors);
     for (let i=0;i<total;i++) {
       gif.add(frame(i/total));
       if (i%3===0) {
