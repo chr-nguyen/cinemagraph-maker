@@ -1,6 +1,17 @@
-# Cinemagraph
+# Cinemagraph Maker
 
-Open [index.html](index.html) directly in a modern desktop browser. Manual editing and basic visual estimates work offline. Optional AI analysis runs in the browser after downloading a runtime and model.
+Turn a still photo into a looping GIF. Draw a lasso around the parts you want to animate, or let the scene analyzer suggest motion for water, foliage and lights. Combine up to 12 layers and preview the loop before exporting.
+
+## Quick start
+
+Download the repository ZIP from **Code → Download ZIP**, extract it and open [index.html](index.html) in a modern desktop browser. You can also clone the repository with Git.
+
+```sh
+git clone https://github.com/chr-nguyen/cinemagraph-maker.git
+cd cinemagraph-maker
+```
+
+Open `index.html` from the project folder. No build step or API key is required. Manual editing and basic visual estimates work offline. Optional AI analysis runs in the browser after downloading a runtime and model.
 
 ![Stillwater, a three-second looping example with animated reflections](stillwater.gif)
 
