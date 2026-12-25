@@ -14,6 +14,8 @@ elements.suggestions.replaceChildren=()=>{elements.suggestions.children=[];};
 elements.suggestions.appendChild=button=>elements.suggestions.children.push(button);
 elements.mode.value='ripple';
 assert.equal(elements.file.hidden,false);
+elements.layers.replaceChildren=()=>{elements.layers.children=[];};
+elements.layers.appendChild=opt=>elements.layers.children.push(opt);
 const dir=fs.mkdtempSync(require('node:os').tmpdir()+'/cine-photo-');
 function convert(...args){
   execFileSync('ffmpeg',['-v','error',...args],{stdio:'inherit'});
@@ -58,6 +60,27 @@ async function run(){
   elements.undo.onclick();
   assert.equal(elements.mode.value,'ripple');
   assert.equal(maskSize(),initial);
+  elements.animateScene.onclick();
+  assert.equal(elements.layers.children.length,2);
+  elements.layers.value='1';
+  elements.layers.onchange();
+  elements.cycles.value='3';
+  elements.cycles.oninput();
+  elements.layers.value='0';
+  elements.layers.onchange();
+  assert.equal(elements.cycles.value,1);
+  elements.layers.value='1';
+  elements.layers.onchange();
+  assert.equal(elements.cycles.value,3);
+  elements.match.onclick();
+  assert.ok(elements.matchStatus.textContent);
+  elements.undo.onclick();
+  elements.remove.onclick();
+  assert.equal(elements.layers.children.length,1);
+  elements.undo.onclick();
+  assert.equal(elements.layers.children.length,2);
+  elements.undo.onclick();
+  assert.equal(elements.layers.children.length,1);
   elements.direction.value='90';
   for (const mode of ['flow','sweep','glow','flicker','ripple']) {
     elements.mode.value=mode;
@@ -104,6 +127,20 @@ async function run(){
   assert.equal(elements.name.textContent,file.name);
   await document.onpaste({preventDefault(){},clipboardData:{files:[file]}});
   assert.equal(elements.importStatus.textContent,'');
-  console.log('Standalone suggestion, lasso gestures, undo, import and paste passed');
+  // Simulated inference exercises the adapter and UI without downloading weights.
+  vm.runInContext(`vision=Promise.resolve({
+    RawImage:class { constructor(pixels,w,h){this.width=w;this.height=h;} rgb(){return this;} },
+    model:async image=>['plant','wall','lamp'].map((label,j)=>({label,mask:{
+      data:Uint8Array.from({length:image.width*image.height},(_,i)=>Math.floor(i%image.width*3/image.width)===j?255:0)
+    }}))
+  })`,sandbox);
+  await sandbox.analyzeScene();
+  assert.match(elements.objects.textContent,/plant, wall, lamp/);
+  assert.ok(elements.suggestions.children.some(button=>button.textContent.includes('Rooted plant')));
+  elements.animateScene.onclick();
+  assert.ok(elements.layers.children.length>=1);
+  elements.analyze.onclick();
+  assert.equal(elements.objects.textContent,'');
+  console.log('Standalone import, suggestions, lasso, layer editing and simulated inference passed');
 }
 run().finally(()=>fs.rmSync(dir,{recursive:true}));

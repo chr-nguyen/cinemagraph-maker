@@ -61,3 +61,20 @@ section h2 {margin-bottom:4px}
 #suggestions button {display:flex;align-items:center;gap:10px;padding:9px;text-align:left;white-space:pre-line;line-height:1.6;color:#39594f;font-weight:450}
 #suggestions canvas {width:65px;background:#1c2425;border-radius:5px}
 #suggestions span::first-line {font-weight:650;color:#194d43}
+#layers {margin-top:0;margin-bottom:8px}
+details {margin:0 0 15px;font-size:14px}
+summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
+.sceneTitle {flex-wrap:wrap}
+.sceneTitle h2 {margin:0}
+#analyze,#animateScene {background:#194d43;color:white;border-color:#194d43}
+#animateScene {margin:12px 0}
+#objects {font-size:13px;line-height:1.6;color:#38564e}
+#suggestions button {font-size:13px}
+#suggestions span {overflow-wrap:anywhere}
+@media(min-width:900px) {
+  aside {max-height:calc(100vh - 40px);overflow-y:auto;position:sticky;top:20px}
+}
+
+.line h2 {margin:0}
+#match {font-size:12px;padding:8px;white-space:nowrap}
+#matchStatus {margin:10px 0;font-size:13px}

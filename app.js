@@ -6,6 +6,126 @@ const statusBox=el('status'),save=el('download');
 let scene,mask,frame,display,undoStack=[],tool='lasso',operation='replace',last,gesture;
 let playing=false,busy=false,start=0,current=0,total=60,baseName='stillwater';
 
+let layers=[],active=0,suggestions=[],localItems=[],segments=[],autoVision=false,analysisRun=0;
+const settings=['direction','wind','origin','cycles','phase','opacity'];
+const effectNames={ripple:'Water ripples',flow:'Directional flow',drift:'Soft drift',sway:'Gentle sway',
+  plant:'Rooted plant',smoke:'Rising smoke',drip:'Water drip',glow:'Pulsing glow',flicker:'Lamp flicker',sweep:'Light sweep'};
+function makeLayer(item={},index=0) {
+  return {name:item.kind||'Custom',mask:item.mask?.slice()||new Uint8Array(scene.width*scene.height),
+    mode:item.mode||'ripple',direction:item.direction??0,strength:item.strength??5,wind:item.wind??0,
+    origin:50,cycles:item.cycles??1,phase:index*55%360,opacity:100,hidden:false};
+}
+function hasMotion() {
+  return layers.some(l=>!l.hidden && l.mask.some(Boolean));
+}
+function saveLayer() {
+  const layer=layers[active];
+  layer.mask=mask;
+  layer.mode=el('mode').value;
+  layer.strength=+el('amplitude').value;
+  for (const id of settings) layer[id]=+el(id).value;
+}
+function listLayers() {
+  const select=el('layers');
+  select.replaceChildren();
+  layers.forEach((layer,i)=>{
+    const opt=document.createElement('option');
+    opt.value=String(i);
+    opt.textContent=(i+1)+'. '+(layer.hidden?'[Hidden] ':'')+layer.name+' · '+effectNames[layer.mode];
+    select.appendChild(opt);
+  });
+  select.value=String(active);
+  el('mute').textContent=layers[active].hidden?'Show':'Hide';
+  el('newLayer').disabled=layers.length>=12;
+}
+function activate(index) {
+  active=index;
+  const layer=layers[index];
+  mask=layer.mask;
+  setEffect(layer.mode);
+  el('amplitude').value=layer.strength;
+  for (const id of settings) el(id).value=layer[id];
+  listLayers();
+  chooseTool('lasso');
+  chooseOperation(mask.some(Boolean)?'add':'replace');
+  pause();overlay.checked=true;
+  update();
+}
+el('layers').onchange=()=>activate(+el('layers').value);
+el('newLayer').onclick=()=>{
+  if (layers.length>=12) return;
+  remember();
+  layers.push(makeLayer({},layers.length));
+  activate(layers.length-1);
+};
+el('remove').onclick=()=>{
+  remember();
+  layers.splice(active,1);
+  if (!layers.length) layers.push(makeLayer());
+  activate(Math.min(active,layers.length-1));
+};
+el('mute').onclick=()=>{
+  remember();
+  layers[active].hidden=!layers[active].hidden;
+  listLayers();
+  overlay.checked=false;
+  update();
+  if (hasMotion()) play();
+};
+el('animateScene').onclick=()=>{
+  if (busy || gesture) return;
+  const accepted=suggestions.filter(item=>!item.review).slice(0,12);
+  if (!accepted.length) return;
+  remember();
+  layers=accepted.map((item,i)=>({...makeLayer(item,i),source:item}));
+  activate(0);
+  current=0;
+  play();
+};
+async function analyzeScene() {
+  const run=++analysisRun,photo=scene;
+  autoVision=true;
+  const progress=text=>{if(run===analysisRun) el('visionStatus').textContent=text;};
+  progress('Loading the local vision model…');
+  el('analyze').textContent='Cancel analysis';
+  try {
+    const result=await segmentPhoto(photo,progress);
+    if (run!==analysisRun || photo!==scene) return;
+    segments=result;
+    showSuggestions();
+    progress('AI analysis complete. Automatic analysis is on for new photos in this tab.');
+    el('analyze').textContent='Turn off AI';
+  } catch(error) {
+    if (run!==analysisRun) return;
+    autoVision=false;
+    el('analyze').textContent='Retry AI';
+    progress('AI unavailable. Check your connection or browser settings. Local estimates are still available.');
+    console.warn('Scene analysis failed',error);
+  }
+}
+el('analyze').onclick=()=>{
+  if (!autoVision) {analyzeScene();return;}
+  ++analysisRun;
+  segments=[];
+  autoVision=false;
+  el('analyze').textContent='Analyze with AI';
+  el('visionStatus').textContent='AI off. Using local color and texture estimates.';
+  showSuggestions();
+};
+
+el('match').onclick=()=>{
+  const result=matchMask(mask,suggestions,segments);
+  if (!result) return;
+  if (result.item) {
+    remember();
+    const previous=layers[active];
+    const next=makeLayer(result.item,active);
+    layers[active]={...next,mask,phase:previous.phase,opacity:previous.opacity};
+    activate(active);
+    play();
+  }
+  el('matchStatus').textContent=result.message;
+};
 function resetExport() {
   if (!save.hidden) URL.revokeObjectURL(save.href);
   save.hidden=true;
@@ -34,7 +154,7 @@ function draw(index) {
       display.data[4*i+2]=display.data[4*i+2]*.48+105;
     }
   } else {
-    if (!frame) frame=renderer(scene,mask,el('mode').value,+el('amplitude').value,+el('direction').value);
+    if (!frame) frame=composeScene(scene,layers);
     display.data.set(frame(index/total));
   }
   ctx.putImageData(display,0,0);
@@ -47,6 +167,12 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 function update() {
+  saveLayer();
+  el('match').disabled=!mask.some(Boolean);
+  el('matchStatus').textContent='';
+  for (const id of ['origin','wind','opacity','cycles','phase']) {
+    el(id+'Value').textContent=el(id).value+(id==='phase'?'°':id==='cycles'?'×':'%');
+  }
   resetExport();
   frame=null;
   total=20*Number(el('seconds').value);
@@ -54,7 +180,7 @@ function update() {
   el('length').textContent=el('seconds').value+' s';
   el('power').textContent=el('amplitude').value+' / 12';
   el('undo').disabled=!undoStack.length;
-  el('export').disabled=!mask.some(Boolean);
+  el('export').disabled=!hasMotion();
   draw(current%total);
 }
 function loadScene(image,title) {
@@ -64,24 +190,27 @@ function loadScene(image,title) {
   canvas.height=image.height;
   canvas.style.maxWidth=(70*image.width/image.height)+'vh';
   display=ctx.createImageData(image.width,image.height);
-  mask=image.mask||new Uint8Array(image.width*image.height);
   gesture=null;
-  chooseTool('lasso');
-  chooseOperation('replace');
+  segments=[];
+  localItems=suggestLoops(scene);
+  layers=[makeLayer({kind:image.mask?'Demo':'Custom',mask:image.mask})];
   showSuggestions();
+  if (autoVision) analyzeScene();
   last=null;
   undoStack=[];
   el('name').textContent=title;
   el('size').textContent=image.width+' × '+image.height;
   current=0;
+  activate(0);
+  chooseOperation("replace");
   overlay.checked=!image.mask;
   update();
 }
 function lock(value) {
   busy=value;
   for (const button of el('suggestions').children) button.disabled=value;
-  for (const id of ['controls','file','play','timeline','export']) el(id).disabled=value;
-  if (!value) el('export').disabled=!mask.some(Boolean);
+  for (const id of ['controls','file','play','timeline','export','animateScene','analyze']) el(id).disabled=value;
+  if (!value) el('export').disabled=!hasMotion();
 }
 async function decodePhoto(file) {
   if (typeof createImageBitmap==='function') {
@@ -142,6 +271,9 @@ el('play').onclick=()=>playing?pause():play();
 timeline.oninput=()=>{pause();overlay.checked=false;draw(+timeline.value);};
 overlay.onchange=()=>{pause();draw(current);};
 const effectTips={
+  plant:'Outline from the base to the tips. The lower edge stays rooted while the top bends in the wind.',
+  smoke:'Select the whole plume. Place the source along its lower edge and use Wind to steer the rise.',
+  drip:'Draw a narrow vertical path from the nozzle to the landing surface. Position the drop across this path.',
   ripple:'Try reflections on a lake or pool.',
   flow:'Pick a broad texture like mist or running water. Lower strength if edges double.',
   sway:'Try a cluster of leaves or a loose curtain.',
@@ -152,14 +284,17 @@ const effectTips={
 };
 function setEffect(effect) {
   el('mode').value=effect;
+  el('windControl').hidden=!['plant','smoke'].includes(effect);
+  el('originControl').hidden=!['smoke','drip'].includes(effect);
   el('directionControl').hidden=!['flow','sweep'].includes(effect);
   el('effectHelp').textContent=effectTips[effect];
 }
-for (const id of ['mode','amplitude','seconds','direction']) el(id).oninput=()=>{
+for (const id of ['mode','amplitude','seconds',...settings]) el(id).oninput=()=>{
   setEffect(el('mode').value);
   overlay.checked=false;
   update();
-  if (!playing && mask.some(Boolean)) play();
+  if (id==='mode') listLayers();
+  if (!playing && hasMotion()) play();
 };
 
 const tools=['lasso','brush','erase'];
@@ -189,18 +324,17 @@ for (const id of tools) el(id).onclick=()=>{
   pause();overlay.checked=true;draw(current);
 };
 function remember() {
-  undoStack.push({mask:mask.slice(),mode:el('mode').value});
+  undoStack.push({active,layers:layers.map((layer,i)=>({...layer,mask:i===active?layer.mask.slice():layer.mask}))});
   if (undoStack.length>15) undoStack.shift();
   pause();overlay.checked=true;
 }
-el('clear').onclick=()=>{ remember();mask.fill(0);update(); };
+el('clear').onclick=()=>{ remember();mask=new Uint8Array(mask.length);update(); };
 el('undo').onclick=()=>{
   if (!undoStack.length) return;
   pause();overlay.checked=true;
   const previous=undoStack.pop();
-  mask=previous.mask;
-  setEffect(previous.mode);
-  update();
+  layers=previous.layers;
+  activate(previous.active);
 };
 function suggestionPreview(selection) {
   const thumb=document.createElement('canvas');
@@ -230,26 +364,37 @@ function suggestionPreview(selection) {
 function showSuggestions() {
   const list=el('suggestions');
   list.replaceChildren();
-  const items=suggestLoops(scene);
-  el('analysisHelp').textContent=items.length?
-    'Choose a suggestion to replace the mask and effect. Refine with the lasso, then press Play.':
-    'No clear matches. Draw a lasso around a detail and choose an effect.';
-  const effects={sway:'Gentle sway',drift:'Soft drift',ripple:'Water ripples',glow:'Pulsing glow'};
-  for (const item of items) {
+  suggestions=scenePlan(scene,segments,localItems);
+  el('matchStatus').textContent='';
+  el('objects').textContent=segments.length?'Detected regions · '+segments.map(s=>s.label).join(', '):'';
+  const count=Math.min(12,suggestions.filter(item=>!item.review).length);
+  el('animateScene').hidden=!count;
+  el('animateScene').textContent='Animate scene · '+count+(count===1?' layer':' layers');
+  el('analysisHelp').textContent=suggestions.length?
+    (count?'Animate scene replaces the layer stack. ':'')+'Choose a card to edit one suggestion. Items marked Review are manual only.':
+    'No clear matches. Lasso a detail and choose an effect.';
+  for (const item of suggestions) {
     const button=document.createElement('button');
     button.appendChild(suggestionPreview(item.mask));
     const label=document.createElement('span');
-    label.textContent=item.kind+' · '+item.position+'\n'+effects[item.mode];
+    label.textContent=(item.review?'Review · ':'')+item.kind+' · '+item.position+'\n'+effectNames[item.mode]+'\n'+item.reason;
     button.appendChild(label);
     button.onclick=()=>{
       if (busy || gesture) return;
+      const existing=layers.findIndex(layer=>layer.source===item);
+      if (existing>=0) {activate(existing);return;}
+      const replace=!mask.some(Boolean)||layers[active].name==='Demo';
+      if (!replace && layers.length>=12) {
+        statusBox.textContent='Remove a layer before adding more. The limit is 12.';
+        return;
+      }
       remember();
-      mask=item.mask.slice();
-      setEffect(item.mode);
-      chooseTool('lasso');
-      chooseOperation('add');
-      update();
+      const index=replace?active:layers.length;
+      layers[index]=makeLayer(item,index);
+      layers[index].source=item;
+      activate(index);
     };
+    button.disabled=busy;
     list.appendChild(button);
   }
 }
@@ -316,6 +461,7 @@ canvas.onpointerdown=e=>{
     draw(current);
   } else {
     remember();
+    mask=mask.slice();
     stroke(...point(e));
   }
 };
@@ -352,10 +498,10 @@ el('export').onclick=async()=>{
   draw(0);
   try {
     let colors=scene.data;
-    if (['glow','flicker','sweep'].includes(el('mode').value)) {
+    if (layers.some(l=>!l.hidden && ['glow','flicker','sweep','smoke','drip'].includes(l.mode))) {
       statusBox.textContent='Sampling light and color…';
       await new Promise(resolve=>setTimeout(resolve,0));
-      colors=animationPalette(scene,mask,frame);
+      colors=animationPalette(scene,frame.union,frame);
     }
     const gif=gifWriter(scene.width,scene.height,colors);
     for (let i=0;i<total;i++) {
