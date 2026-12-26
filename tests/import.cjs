@@ -16,6 +16,8 @@ elements.mode.value='ripple';
 assert.equal(elements.file.hidden,false);
 elements.layers.replaceChildren=()=>{elements.layers.children=[];};
 elements.layers.appendChild=opt=>elements.layers.children.push(opt);
+elements.target.replaceChildren=()=>{elements.target.children=[];};
+elements.target.appendChild=opt=>elements.target.children.push(opt);
 const dir=fs.mkdtempSync(require('node:os').tmpdir()+'/cine-photo-');
 function convert(...args){
   execFileSync('ffmpeg',['-v','error',...args],{stdio:'inherit'});
@@ -39,7 +41,7 @@ const document={
     fillRect(){},drawImage(img){this.img=img;},getImageData(){return this.img;}
   })})
 };
-const sandbox={document,performance,URL,Blob,requestAnimationFrame(){},matchMedia(){return {matches:true}},
+const sandbox={setTimeout,Response,CompressionStream,document,performance,URL,Blob,requestAnimationFrame(){},matchMedia(){return {matches:true}},
   createImageBitmap:async file=>{
     fs.writeFileSync(dir+'/input.png',new Uint8Array(await file.arrayBuffer()));
     convert('-y','-i',dir+'/input.png','-pix_fmt','rgba','-f','rawvideo',dir+'/out.rgba');
@@ -141,6 +143,37 @@ async function run(){
   assert.ok(elements.layers.children.length>=1);
   elements.analyze.onclick();
   assert.equal(elements.objects.textContent,'');
+  elements.prompt.value='Only steam twice to the left. No rain.';
+  elements.direct.onclick();
+  assert.equal(elements.mode.value,'vapor');
+  assert.equal(elements.cycles.value,2);
+  assert.equal(elements.wind.value,-65);
+  canvas.onpointerdown(pointer(2,2));
+  canvas.onpointermove(pointer(42,40));
+  canvas.onpointerup(pointer(42,40));
+  assert.equal(maskSize(),40*38);
+  elements.lockBrush.onclick();
+  canvas.onpointerdown(pointer(16,12));
+  canvas.onpointerup(pointer(16,12));
+  elements.prompt.value='Rain and flames';
+  elements.direct.onclick();
+  assert.equal(elements.layers.children.length,2);
+  assert.equal(vm.runInContext('locks[12*64+16]',sandbox),1);
+  elements.clearLocks.onclick();
+  assert.equal(vm.runInContext('locks[12*64+16]',sandbox),0);
+  elements.undo.onclick();
+  assert.equal(vm.runInContext('locks[12*64+16]',sandbox),1);
+  elements.format.value='png';
+  const pending=elements.export.onclick();
+  elements.cancel.onclick();
+  await pending;
+  assert.match(elements.status.textContent,/cancelled/);
+  for(const format of ['png','gif']){
+    elements.format.value=format;
+    await elements.export.onclick();
+    assert.equal(elements.download.hidden,false,elements.status.textContent);
+    assert.equal(elements.download.download,'photo-loop.'+format);
+  }
   console.log('Standalone import, suggestions, lasso, layer editing and simulated inference passed');
 }
 run().finally(()=>fs.rmSync(dir,{recursive:true}));

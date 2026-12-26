@@ -3,7 +3,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cinemagraph · Loop editor</title>
+<title>Cinemagraph · Director</title>
 <style>
 * {box-sizing:border-box}
 body {margin:0 auto;max-width:1250px;padding:0 4%;background:#f6f6f0;color:#202d2a;font:15px/1.45 system-ui,sans-serif;accent-color:#205f53}
@@ -85,12 +85,51 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
 .line h2 {margin:0}
 #match {font-size:12px;padding:8px;white-space:nowrap}
 #matchStatus {margin:10px 0;font-size:13px}
+
+/* Director and preview */
+body {max-width:1370px;background:#f2f3ef}
+header {margin-bottom:24px}
+main {grid-template-columns:minmax(0,1fr) 360px}
+aside {padding:22px;box-shadow:0 7px 22px #1f392805}
+#stage {box-shadow:0 9px 26px #243c3014}
+.actions,.mini {flex-wrap:wrap;gap:7px}
+.mini {justify-content:flex-start}
+.mini button,.actions button {font-size:13px;padding:9px 12px}
+.mini label {margin-left:auto}
+#placementHelp {min-height:38px;margin:10px 0 16px}
+#advanced {background:white;padding:16px 18px;border-radius:12px;border:1px solid #dfe3da}
+#advanced:not([open]) summary {margin:0}
+#advanced legend {display:none}
+#controls {display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+#controls>*:not(label),#controls #adjust {grid-column:1 / -1}
+#controls label {min-width:0}
+.intro {margin:-6px 0 15px}
+.intro small {letter-spacing:.12em;font-size:11px}
+.intro label,#director details {font-size:13px;font-weight:450}
+#ideas {display:grid;gap:8px;margin-bottom:18px}
+#ideas button {position:relative;padding:12px 12px 12px 44px;background:#fbfcf9;white-space:pre-line;text-align:left;font-size:13px;font-weight:400;color:#52605c;line-height:1.45}
+#ideas button::first-line {font-weight:700;color:#1e3931;font-size:15px}
+#ideas button:before {content:attr(data-number);position:absolute;top:13px;left:12px;font:13px monospace;color:#55746a}
+#ideas button[aria-pressed=true] {border-color:#327466;background:#e6f3e5}
+textarea {font:14px/1.5 system-ui;resize:vertical;background:#fafbf9;width:100%;border:1px solid #cad4cd;border-radius:9px;margin:8px 0 4px;padding:10px;color:#223f38}
+#direct {width:100%;background:#194d43;color:white}
+#interpretation {font-size:13px;margin:10px 0 14px}
+#target {margin:5px 0 12px}
+#format,#export {margin:0;padding:10px 8px;font-size:14px}
+#export {background:#d8f5a7;color:#17372f;border-color:#aaca79}
+#cancel {margin-top:8px}
+#photo.placing {cursor:cell}
+[hidden] {display:none!important}
+:focus-visible {outline:3px solid #569f8b;outline-offset:2px}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 305px;gap:18px}aside{padding:16px}.mini label{margin-left:0}}
+@media(max-width:780px){main{grid-template-columns:1fr}header{flex-wrap:wrap}.actions{justify-content:start}#stage{min-height:100px}.transport{margin-bottom:12px}#placementHelp{min-height:0}#controls{display:block}}
 </style>
 <header>
   <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
+  <div class="line actions"><button id="demo">Coffee demo</button><button id="lakeDemo">Lake demo</button>
   <label id="open">＋ &nbsp; Open photo
-    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
-  </label>
+    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif">
+  </label></div>
 </header>
 <noscript>Open index.html in a browser with JavaScript enabled to edit photos.</noscript>
 <div id="importStatus" role="status"></div>
@@ -103,16 +142,10 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
       <input id="timeline" aria-label="Loop position" type="range" min="0" max="59" value="0">
       <output id="time">0.00 s</output>
     </div>
-    <div class="line sceneTitle"><h2>Scene analysis</h2><button id="analyze">Analyze with AI</button></div>
-    <p id="visionStatus" role="status">Local estimates active. AI downloads a model and runtime on first use. Your photo is processed in this browser.</p>
-    <div id="objects"></div>
-    <button id="animateScene" hidden>Animate scene</button>
-    <p id="analysisHelp" role="status"></p>
-    <div id="suggestions"></div>
-    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
-  </section>
-  <aside>
-    <fieldset id="controls">
+    <div class="line mini"><button id="place">Place effect</button><button id="lockBrush">Protect</button><button id="unlockBrush">Unprotect</button><button id="undo" disabled>Undo</button>
+      <label><input id="overlay" type="checkbox"> Show mask</label></div>
+    <p id="placementHelp" role="status">Drag a box to place an effect. Paint protected areas to keep them still across all layers.</p>
+    <details id="advanced"><summary>Fine-tune layers &amp; timing</summary>    <fieldset id="controls">
       <legend>Motion layers</legend>
       <select id="layers" aria-label="Current layer"></select>
       <div class="tools">
@@ -135,14 +168,21 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
       <p id="help">Drag around an area and release to close the lasso. Esc cancels.</p>
       <label id="adjust" hidden>Brush radius <output id="amount">24</output><input type="range" id="radius" min="2" max="140" value="24"></label>
       <div class="line">
-        <label><input id="overlay" type="checkbox"> Show mask</label>
-        <button id="undo" disabled>Undo</button><button id="clear">Clear</button>
+        <button id="clearLocks">Clear protection</button><button id="clear">Clear</button>
       </div>
       <hr>
       <div class="line"><h2>Loop settings</h2><button id="match">Match motion</button></div>
       <p id="matchStatus" role="status"></p>
       <label>Effect
         <select id="mode">
+          <optgroup label="Generated action">
+            <option value="drop">Coffee drop</option><option value="vapor">Steam curl</option>
+            <option value="rain">Rainfall</option><option value="trail">Rain on glass</option>
+            <option value="snow">Snowfall</option><option value="rings">Impact ring</option>
+            <option value="fire">Flames &amp; sparks</option><option value="embers">Embers</option>
+            <option value="fireflies">Fireflies</option><option value="spin">Record rotation</option>
+            <option value="blink">Eyelid study</option>
+          </optgroup>
           <optgroup label="Motion">
             <option value="ripple">Water ripples</option>
             <option value="smoke">Rising smoke / steam</option>
@@ -175,6 +215,7 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
       <label>Strength <output id="power"></output><input type="range" id="amplitude" min="1" max="12" value="5"></label>
       <label id="windControl" hidden>Wind <output id="windValue"></output><input type="range" id="wind" min="-100" max="100" value="0"></label>
       <label id="originControl" hidden>Source position <output id="originValue"></output><input type="range" id="origin" min="0" max="100" value="50"></label>
+      <label id="impactControl" hidden>Landing height <output id="impactValue"></output><input type="range" id="impact" min="50" max="97" value="85"></label>
       <label>Cycles per loop <output id="cyclesValue"></output><input type="range" id="cycles" min="1" max="4" value="1"></label>
       <details><summary>Layer timing and blend</summary>
         <label>Phase offset <output id="phaseValue"></output><input type="range" id="phase" min="0" max="355" step="5" value="0"></label>
@@ -182,11 +223,453 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
       </details>
       <label>Scene duration <output id="length"></output><input type="range" id="seconds" min="2" max="10" value="3"></label>
     </fieldset>
-    <button id="export">Export GIF ↓</button>
+    </details>
+    <details><summary>Detected regions &amp; manual suggestions</summary>
+    <div class="line sceneTitle"><h2>Scene analysis</h2><button id="analyze">Local segmentation</button></div>
+    <p id="visionStatus" role="status">Offline color and texture estimates are active. Optional segmentation requires local model files.</p>
+    <div id="objects"></div>
+    <button id="animateScene" hidden>Animate scene</button>
+    <p id="analysisHelp" role="status"></p>
+    <div id="suggestions"></div>
+    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
+
+    </details>
+  </section>
+  <aside>
+    <fieldset id="director">
+      <legend>Choose a direction</legend>
+      <div class="line intro"><small>OFFLINE STUDIO</small><label><input type="checkbox" id="creative"> Creative</label></div>
+      <div id="ideas"><button id="idea0"></button><button id="idea1"></button><button id="idea2"></button></div>
+      <label for="prompt">Describe your own animation</label>
+      <textarea id="prompt" rows="3" maxlength="600" placeholder="A single coffee drop falls into the cup. Steam curls left."></textarea>
+      <details><summary>Supported directions</summary>
+        <p>Try a drop, steam, rain, rain on glass, snow, ripples, flames, embers, fireflies, flicker, glow, sway, flow, spin or blink. Combine actions with “and”. Try “twice”, “slowly” or “gently”. Use Protect for anything that must stay still.</p>
+      </details>
+      <button id="direct">Preview direction</button>
+      <p id="interpretation" role="status"></p>
+      <label>Adjust layer<select id="target"></select></label>
+      <label><input id="pixel" type="checkbox"> Stepped motion for pixel art</label>
+    </fieldset>
+    <hr>
+    <div class="line"><select id="format" aria-label="Export format"><option value="gif">GIF</option><option value="png">APNG · lossless</option></select>
+    <button id="export">Export loop ↓</button></div>
+    <button hidden id="cancel">Cancel render</button>
     <div id="status" role="status"></div>
     <a id="download" hidden>Save GIF ↓</a>
   </aside>
 </main>
+<script>
+// Original illustration. Placement in the demo is calibrated to this viewBox.
+const coffeeArt=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#252946"/><stop offset=".55" stop-color="#ae6472"/><stop offset="1" stop-color="#feb072"/></linearGradient>
+  <linearGradient id="table" x2=".05" y2="1"><stop stop-color="#d48156"/><stop offset="1" stop-color="#643643"/></linearGradient>
+  <linearGradient id="ceramic"><stop stop-color="#ffd799"/><stop offset=".33" stop-color="#ee8659"/><stop offset=".76" stop-color="#ac4543"/><stop offset="1" stop-color="#702f3c"/></linearGradient>
+  <linearGradient id="steel"><stop stop-color="#e7c597"/><stop offset=".2" stop-color="#829196"/><stop offset=".8" stop-color="#314358"/><stop offset="1" stop-color="#172334"/></linearGradient>
+  <pattern id="windows" width="26" height="35" patternUnits="userSpaceOnUse"><path fill="#a5676a" d="M4 3h12v17H4z"/><path fill="#d88661" d="M4 3h12v4H4z"/></pattern>
+  <filter id="blur"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="800" height="500" fill="url(#sky)"/>
+<circle cx="176" cy="150" r="49" fill="#ffce85"/>
+<path fill="#854f65" d="M0 132l55 13 51 65 83-35 86-47 70 20 74-32 114 61 95-25 74-49 98 66v239H0"/>
+<path fill="#453950" d="M0 124h60v115h23v-54h59v75h59v-48h85V97h93v109h131V117h120v98h28V46h74v136h68v250H0"/>
+<path fill="url(#windows)" d="M0 131h55v131H0zM288 105h84v137h-84zM513 126h109v131H513zM662 55h68v195h-68z"/>
+<path fill="#25273c" d="M0 299l74-45h135l45 38v96H0m230-120h196v130H230m284-94h71v-48h215v142H514"/>
+<path fill="#ffc57c" d="M96 308h67v42H96zM293 133h9v24h-9zm27 0h37v24h-37zm349-60h31v15h-31zM560 213h16v14h-16zm76 72h61v16h-61z"/>
+<g stroke="#242136" fill="none"><path stroke-width="6" d="M76 151v220M43 165h69m-60 13h52"/><path stroke-width="2" d="M0 142Q165 257 407 131M0 152Q160 269 397 150M800 120Q545 237 418 182"/></g>
+<g fill="#241f30"><path d="M215 0h26v395h-26zM582 0h32v395h-32zM0 364h800v39H0z"/></g>
+<path d="M0 366h800M218 0v362M585 0v362" stroke="#b66b51" stroke-width="4"/>
+<path fill="url(#table)" d="M0 397h800v103H0z"/>
+<path stroke="#693642" opacity=".7" stroke-width="2" d="M0 422h800M0 478h800M215 397L95 500m525-103 115 103"/>
+<ellipse fill="#422534" cx="466" cy="445" rx="230" ry="25"/>
+<path fill="#171d2b" stroke="#151927" stroke-width="8" stroke-linejoin="round" d="M274 427h202V112H301V93h219v334h28l11 18H266z"/>
+<path fill="#894945" d="M267 426h288v13H267z"/>
+<path stroke="#dc8c5b" stroke-width="4" d="M267 426h288M478 131v284"/>
+<path fill="url(#steel)" d="M278 74L382 195h36L522 74z"/>
+<path d="M278 71l27-22 39 5 36-17 39 13 36-9 31 18 36 12z" fill="#ffefca"/>
+<path stroke="#ffe1a1" stroke-width="5" opacity=".7" d="M308 80l81 108M348 82l48 105M389 89l12 94"/>
+<path fill="url(#ceramic)" d="M266 71q0-10 12-10h244q10 0 10 10v8H266z"/>
+<rect x="380" y="188" width="40" height="14" rx="4" fill="#192338"/>
+<path fill="none" stroke="#9b4543" stroke-width="19" d="M469 349C572 306 537 413 456 394"/>
+<path fill="url(#ceramic)" d="M310 318Q315 428 370 431h60Q485 428 490 318"/>
+<ellipse cx="400" cy="318" rx="90" ry="18" fill="#ffe0a4"/>
+<ellipse cx="400" cy="320" rx="82" ry="13.5" fill="#542a2a"/>
+<ellipse cx="400" cy="322" rx="75" ry="11" fill="#281724"/>
+<path fill="none" stroke="#fcd69b" stroke-width="5" d="M324 344q4 34 20 52"/>
+<path d="M387 370q15-20 26-1t-12 24q-24-2-14-23" fill="#ffdda1"/>
+<path d="M405 363q7 10-5 15t-4 14" fill="none" stroke="#b15140" stroke-width="3"/>
+<g fill="#142333"><path d="M664 382Q556 256 641 283q28 7 23 99M654 369q3-178 45-152t-45 152M664 374q66-156 116-98t-116 98M673 378q85-77 127-43v53z"/></g>
+<path fill="#365056" d="M609 354h132l-13 83q-37 15-105 0z"/><path fill="#50706d" d="M609 354h36l9 89-31-6z"/>
+<path d="M605 354h137" stroke="#edaf76" stroke-width="6"/>
+<g fill="#361e29" stroke="#96534b" stroke-width="3"><ellipse cx="174" cy="448" rx="18" ry="10" transform="rotate(28 174 448)"/><ellipse cx="211" cy="434" rx="16" ry="10" transform="rotate(-20 211 434)"/><ellipse cx="207" cy="464" rx="16" ry="10"/></g>
+</svg>`;
+</script>
+<script>
+// Each event is evaluated directly at a loop phase. No state accumulates on seek.
+const eventModes=['drop','vapor','rain','fire','embers','spin','blink','rings','snow','fireflies','trail'];
+function eventRenderer(scene,layer) {
+  const {width:w,height:h,data}=scene, {mask,mode,strength=5,wind=0,origin=50}=layer;
+  const {left:L,right:R,top:T,bottom:B,width:W,height:H}=extent(mask,w);
+  const out=data.slice(), power=strength/12, air=wind/100, cx=L+(W-1)*origin/100, cy=(T+B)/2;
+  const {sin,cos,PI,exp,abs,min,max,sqrt,floor,round}=Math, tau=2*PI;
+  const clamp=x=>max(0,min(1,x));
+  let seed=3187;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const particles=Array.from({length:min(500,12+floor(W*H/800))},()=>[rand(),rand(),rand(),rand()]);
+  const pixel=layer.pixel;
+  function tint(i,r,g,b,a) {
+    if (pixel) a=round(a*5)/5;
+    a=clamp(a);
+    const k=i*4;
+    out[k]+=(r-out[k])*a;out[k+1]+=(g-out[k+1])*a;out[k+2]+=(b-out[k+2])*a;
+  }
+  function patch(x,y,rx,ry,paint) {
+    if (rx<=0 || ry<=0) return;
+    if (pixel) {x=round(x);y=round(y);}
+    for (let v=max(T,Math.ceil(y-ry));v<=min(B,y+ry);v++) {
+      for (let u=max(L,Math.ceil(x-rx));u<=min(R,x+rx);u++) {
+        const i=v*w+u;
+        if (mask[i]) paint(i,(u-x)/rx,(v-y)/ry);
+      }
+    }
+  }
+  function spark(x,y,r,color,alpha,ratio=1) {
+    patch(x,y,r,r*ratio,(i,u,v)=>{
+      const d=u*u+v*v;
+      if (d<1) tint(i,...color,alpha*(1-d)**2);
+    });
+  }
+  function ring(x,y,r,t) {
+    if (t<=0||t>=1) return;
+    const d=sqrt(t)*r, size=max(1,min(3,r*.045)), fade=(1-t)**1.5;
+    patch(x,y,d+size*4,(d+size*4)*.27,(i,u,v)=>{
+      const a=(sqrt(u*u+v*v)*(d+size*4)-d)/size;
+      if (abs(a)>4) return;
+      const wave=cos(a*2.1)*exp(-a*a*.41);
+      tint(i,...(wave>0?[255,233,196]:[14,18,31]),abs(wave)*fade*(.6+power));
+    });
+  }
+  function bead(x,y,r,stretch,coffee) {
+    patch(x,y,r,r*stretch,(i,u,v)=>{
+      const d=u*u+v*v;
+      if (d>1) return;
+      const shine=exp(-25*((u+.34)**2+(v+.35)**2));
+      const k=4*i;
+      const s=4*min(w*h-1,max(0,i-round(u*r*.8)-w*round(v*r*.7)));
+      const light=24*d+75*max(0,v)*d;
+      tint(i,coffee?65+light:data[s],coffee?25+light*.6:data[s+1],coffee?12+light*.24:data[s+2],.92);
+      tint(i,4,12,20,.48*d*d);
+      tint(i,255,245,215,shine+.38*max(0,v)*d);
+    });
+  }
+  function fallingDrop(f) {
+    const y=T+(H-1)*(layer.impact??85)/100, r=max(1.2,min(W*.09,H*.075,16)*(.48+power));
+    // The neck narrows while attached. The free bead accelerates until contact.
+    const grow=clamp((f-.04)/.31), fall=clamp((f-.35)/.24);
+    if (grow>0 && f<.59) {
+      const v=T+r*(.48+grow)+fall*fall*(y-T-2.47*r);
+      if (fall<.22) bead(cx,T,r*.62*grow*(1-fall/.22),2.45,true);
+      bead(cx,v,r*sqrt(grow),1+.26*grow-.27*fall,true);
+    }
+    const t=(f-.59)/.35;
+    if (t>=0&&t<1&&!layer.noRings) {
+      const radius=min(W*.45,(B-y)*3.45);
+      ring(cx,y,radius,t);
+      ring(cx,y,radius*.67,(t-.14)/.86);
+      if (t<.32) {
+        const z=sin(PI*t/.32);
+        bead(cx,y-r*(1-t/.32)-z*r*1.2,r*(1-t/.32),1+z,true);
+        for (const side of [-1,1]) bead(cx+side*r*t*9,y-z*r*2.2,r*.34*(1-t),1,false);
+      }
+    }
+  }
+  function plume(f) {
+    // Independent curls grow, spread and dissipate before the next emission.
+    for (let s=0;s<3;s++) for (let j=0;j<48;j++) {
+      const z=(f-.03-s*.082-j*.004)/.59;
+      if (z<=0||z>=1) continue;
+      const x=cx+W*z*(air*.32+.13*sin(7*z+5*f+1.2*s)+.05*sin(17*z-11*f+s));
+      const r=max(1,W*(.028+.125*z)*(.83+.21*sin(z*8+s)));
+      spark(x,B-z*H,r,[244,241,234],(.019+power*.052)*sin(PI*z)**.85*clamp((1-z)*3.5),1.55);
+    }
+  }
+  function weather(f) {
+    const snow=mode==='snow', streak=mode==='trail';
+    const n=streak?min(9,particles.length):floor(particles.length*(.35+power*.65));
+    for (let k=0;k<n;k++) {
+      const [a,b,c,d]=particles[k], depth=.35+c*.65;
+      const z=(f*(streak?1:snow?1+floor(2*d):3+floor(4*d))+b)%1;
+      const len=streak?H*.28:max(3,H*.057*depth), y=T-len+z*(H+2*len);
+      const x=L+a*W+air*W*(z-.5)*.4+(snow?sin(z*6+b*9)*8:streak?sin(z*13+b*18)*1.8:0);
+      if (snow) spark(x,y,1+depth*3,[248,251,255],depth);
+      else if (streak) {
+        for(let j=0;j<len;j+=2) spark(x,y-j,2.2,[191,218,236],.17*(1-j/len),1.6);
+        bead(x,y,max(2,W*.007)*depth,1.35,false);
+      } else {
+        for(let j=0;j<len;j++) spark(x-air*W*.4*j/(H+2*len),y-j,1.1+depth,[211,231,249],
+          (.23+power*.48)*depth*(1-j/len));
+      }
+    }
+  }
+  function flames(f) {
+    const t=tau*f;
+    if (mode==='fire') {
+      const width=min(W*.44,H*.48);
+      for(let j=-3;j<=3;j++) {
+        const high=H*(.54-.085*abs(j))*(1+.18*sin(t*3+j*4)+.08*cos(t*7+j));
+        for(let v=0;v<high;v++) {
+          const z=v/high, x=cx+width*j*.23+width*z*(air*.6+.13*sin(4*t+j-6*z)+.08*sin(7*t-12*z));
+          const r=max(1,width*(.21+.1*sin(PI*z))*(1-z**1.9));
+          patch(x,B-v,r*1.7,.5,(i,u)=>{
+            const a=clamp((1-abs(u))*(1-z)*2);
+            tint(i,255,70+163*a,18+100*a*a,a*(.4+power));
+          });
+        }
+      }
+    }
+    if(layer.noEmbers)return;
+    for (const [a,b,c,d] of particles.slice(0,24)) {
+      const z=(f*(1+floor(3*c))+b)%1;
+      const x=cx+W*((a-.5)*.66+z*air*.32+.065*sin(8*z+d*14));
+      spark(x,B-z*H,1.5+d*3,[255,135+110*d,63],sin(z*PI)*(.6+power),1.5);
+    }
+  }
+  function rotate(f) {
+    const a=cos(tau*f),b=sin(tau*f), rx=W*.5,ry=H*.5, x0=(L+R)/2;
+    patch(x0,cy,rx,ry,(i,u,v)=>{
+      if(u*u+v*v>1)return;
+      const p=round(x0+rx*(a*u+b*v)),q=round(cy+ry*(a*v-b*u));
+      if (p<L||p>R||q<T||q>B) return;
+      const s=4*(q*w+p);
+      tint(i,data[s],data[s+1],data[s+2],1);
+    });
+  }
+  function blink(f) {
+    if(f<.34 || f>.56)return;
+    const closed=sin(PI*(f-.34)/.22)**2;
+    patch((L+R)/2,cy,W/2,H/2,(i,u,v)=>{
+      if(u*u+v*v>=1)return;
+      const lid=-1+closed*(1.32-.32*u*u);
+      if(v>lid)return;
+      const k=4*(T*w+i%w);
+      tint(i,data[k],data[k+1],data[k+2],min(1,closed*5));
+      if(v>lid-3/H) tint(i,30,19,22,closed);
+    });
+  }
+  return f=>{
+    out.set(data);
+    if(mode==='drop') fallingDrop(f);
+    if(mode==='rings') ring(cx,cy,min(W*.45,H*1.65),(f-.04)/.9);
+    if(mode==='vapor') plume(f);
+    if(['rain','snow','trail'].includes(mode)) weather(f);
+    if(['fire','embers'].includes(mode)) flames(f);
+    if(mode==='spin') rotate(f);
+    if(mode==='blink') blink(f);
+    if(mode==='fireflies') for (const [a,b,c,d] of particles.slice(0,14)) {
+      const t=tau*(f+b),x=L+W*(a+.055*cos(t)), y=T+H*(c+.07*sin(t*2));
+      const glow=(.5+.5*sin(t*(1+floor(3*d))))**3;
+      spark(x,y,9,[232,255,125],.35*glow);
+      spark(x,y,3,[255,255,189],glow);
+    }
+    return out;
+  };
+}
+</script>
+<script>
+// The director uses the same editable layers for suggestions and typed requests.
+const eventNames={drop:'Coffee drop',vapor:'Steam curl',rain:'Rainfall',trail:'Rain on glass',
+  snow:'Snowfall',rings:'Impact ring',fire:'Flames & sparks',embers:'Embers',
+  fireflies:'Fireflies',spin:'Record rotation',blink:'Eyelid study'};
+function rectangle(scene,x,y,r,b) {
+  const {width:w,height:h}=scene, area=new Uint8Array(w*h);
+  const left=Math.max(0,Math.round(x)),right=Math.min(w,Math.round(r));
+  if (right>left) for(let v=Math.max(0,Math.round(y));v<Math.min(h,Math.round(b));v++) area.fill(1,v*w+left,v*w+right);
+  return area;
+}
+const language=[
+  ['trail',/\b(raindrops?|rain (?:on|down) (?:the )?(?:glass|window)|streaks? on glass)\b/],
+  ['drop',/\b(drops?|droplets?|drips?|dripping|dripper|drips? down|dripping coffee)\b/],
+  ['vapor',/\b(steam(?:ing)?|vapou?r|smoke|wisps?)\b/],
+  ['rain',/\b(rain|raining|rainfall|drizzle|shower)\b/],
+  ['snow',/\b(snow(?:fall|flakes?|ing)?)\b/],
+  ['rings',/\b(rings?|ripples?|splash(?:es)?)\b/],
+  ['fireflies',/\b(fireflies|firefly|lightning bugs?)\b/],
+  ['fire',/\b(fire|flames?|campfire|fireplace|bonfire)\b/],
+  ['embers',/\b(embers?|sparks?)\b/],
+  ['blink',/\b(eyelid study|blink(?:s|ing)?)\b/],
+  ['spin',/\b(spin(?:s|ning)?|rotat(?:e|es|ing|ion)|revolv(?:e|es|ing))\b/],
+  ['plant',/\b(rooted plant|sway(?:s|ing)?|breeze|rustl(?:e|es|ing))\b/],
+  ['flicker',/\b(flicker(?:s|ing)?|twinkle(?:s)?)\b/],
+  ['glow',/\b(glow(?:s|ing)?|pulse|pulsing)\b/],
+  ['drift',/\bdrift\b/],
+  ['ripple',/\b(waves?|water ripples)\b/],
+  ['flow',/\b(flow(?:s|ing)?|waterfall)\b/]
+];
+function interpret(input) {
+  const text=input.toLowerCase().trim();
+  const allow=new Set(),excluded=new Set();
+  const clauses=text.replace(/\b(no|without|avoid|do not|don't|never|except|keep|leave|but)\b/g,',$1 ')
+    .split(/[.,;!\n]/);
+  for (const clause of clauses) {
+    const target=/^\s*(no |without |avoid |do not |don't |never |except )/.test(clause) ||
+      /\b(still|stationary|fixed|unchanged|motionless|static)\b/.test(clause)?excluded:allow;
+    for(const [key,re] of language) if(re.test(clause)) target.add(key);
+  }
+  if(excluded.has('rain'))excluded.add('trail');
+  if(excluded.has('trail'))excluded.add('rain');
+  for(const key of excluded) allow.delete(key);
+  if(allow.has('trail')) allow.delete('rain');
+  if(allow.has('fire')) allow.delete('embers');
+  if(allow.has('drop')||allow.has('ripple')) allow.delete('rings');
+  const cycles=/\b(twice|two|2)\b/.test(text)?2:/\b(three|3|thrice)\b/.test(text)?3:1;
+  const wind=/\bleft\b/.test(text)?-65:/\bright\b/.test(text)?65:undefined;
+  const strength=/\b(gently|gentle|soft|softly|faint|slight|subtle|small)\b/.test(text)?3:
+    /\b(strong|heavy|intense|bright|large)\b/.test(text)?10:6;
+  return {modes:[...allow],noRings:excluded.has('rings'),noEmbers:excluded.has('embers'),cycles,wind,strength,seconds:/\b(slow|slowly)\b/.test(text)?6:/\b(quick|quickly|fast)\b/.test(text)?2:0,
+    caution:/\b(keep|leave|except|avoid|protect|lock|without)\b/.test(text)};
+}
+function conceptList(title,suggestions,creative) {
+  const cards=[],seen=new Set();
+  function offer(name,description,...modes) {
+    if(cards.length===3 || seen.has(modes.join(',')))return;
+    seen.add(modes.join(',')); cards.push({name,description,modes});
+  }
+  const has=mode=>suggestions.some(s=>s.mode===mode&&!s.review);
+  const coffee=/coffee|espresso|café|tea\b|kettle|pour.over|barista/i.test(title)||has('smoke')||has('drip');
+  if(creative) offer('Afterglow','Little fireflies trace arcs and fade away.','fireflies');
+  if(coffee) {
+    offer('One drop','A bead gathers, falls and sends rings across the cup.','drop');
+    offer('Fresh brew','A curl of steam rises and dissolves.','vapor');
+    offer('Rainy morning','Rain on glass, a falling drop and a plume of steam.','trail','vapor','drop');
+  }
+  if(/campfire|bonfire|fireplace|lonelyfire/i.test(title)) {
+    offer('Stoke the fire','Flame tips bend and cast off sparks.','fire');
+    offer('Last embers','Sparks lift out of the ashes.','embers');
+    offer('Smoke signals','A wisp unfurls above the embers.','embers','vapor');
+  }
+  if(/record|vinyl|turntable/i.test(title))offer('One revolution','Frame the disc, then lock the tonearm.','spin');
+  if(/rain|umbrella|city|tokyo|street/i.test(title)) {
+    offer('Passing shower','Slanting streaks cross the scene.','rain');
+    offer('Behind glass','Beads of water trail down the window.','trail');
+  }
+  if(/lake|stillwater|pond|ocean/i.test(title)||has('ripple')) {
+    offer('A single impact','One circular wave expands and settles.','rings');
+    offer('Soft weather','Rain falls over moving reflections.','rain','ripple');
+  }
+  if(has('plant'))offer('Evening breeze','A gust bends the tips while the base stays rooted.','plant');
+  if(has('glow')||has('flicker'))offer('Light in the dark','A bright detail shimmers softly.',has('flicker')?'flicker':'glow');
+  if(has('flow'))offer('Running water','Follow a stream in one direction.','flow');
+  if(has('drift'))offer('Soft drift','A patch of soft texture drifts back into place.','drift');
+  if(creative || /rain|umbrella|city|tokyo|street|snow|outdoor|forest/i.test(title)) {
+    offer('First snow','Flakes drift past at different depths.','snow');
+    offer('Passing shower','Slanting streaks cross the scene.','rain');
+  }
+  offer('Light pulse','Choose a bright detail to slowly brighten and dim.','glow');
+  offer('Gentle movement','Mark a leaf or fabric edge to sway in a breeze.','plant');
+  offer('Rising steam','Place a curl above a warm surface.','vapor');
+  return cards;
+}
+function planLayer(scene,suggestions,mode,opts={}) {
+  const {width:w,height:h}=scene;
+  const item=suggestions.find(s=>s.mode===mode) ||
+    (mode==='flicker'&&suggestions.find(s=>s.mode==='glow'));
+  let area=mode==='ripple'&&scene.mask?scene.mask:item?.mask, calibrated=false;
+  const rect=(x,y,r,b)=>rectangle(scene,x*w,y*h,r*w,b*h);
+  if(scene.cafe) {
+    const areas={drop:[337,202,464,333],vapor:[310,212,422,322],rings:[340,310,461,333],
+      rain:[0,0,215,363],snow:[0,0,215,363],trail:[0,0,215,363]};
+    if(areas[mode]) {
+      area=rectangle(scene,...areas[mode]);
+      calibrated=true;
+      // Stop the splash and waves at the near edge of the visible liquid.
+      if(mode==='drop'||mode==='rings') {
+        for(let y=322;y<333;y++)for(let x=337;x<464;x++) {
+          if(((x-400)/74)**2+((y-322)/10)**2>=1)area[y*w+x]=0;
+        }
+      }
+    }
+  }
+  if(!area && mode==='vapor')area=suggestions.find(s=>s.mode==='smoke')?.mask;
+  if(!area && mode==='drop')area=suggestions.find(s=>s.mode==='drip')?.mask;
+  if(!area && mode==='rings') {
+    const water=scene.mask||suggestions.find(s=>s.mode==='ripple')?.mask;
+    if(water) {
+      const box=extent(water,w);
+      area=rectangle(scene,box.left+.23*box.width,box.top+.18*box.height,box.right-.23*box.width,box.bottom-.17*box.height);
+      for(let i=0;i<area.length;i++)area[i]&=water[i];
+    }
+  }
+  const placement=!!item?.review || (!calibrated && (mode==='vapor'||mode==='drop')) || !area && !['snow','rain','fireflies'].includes(mode);
+  if(!area) {
+    if(mode==='drop')area=rect(.36,.27,.64,.72);
+    else if(mode==='vapor')area=rect(.35,.18,.65,.63);
+    else if(mode==='fire'||mode==='embers')area=rect(.32,.25,.68,.8);
+    else if(mode==='blink')area=rect(.43,.41,.57,.49);
+    else if(mode==='spin')area=rect(.18,.31,.82,.79);
+    else if(mode==='rings')area=rect(.25,.6,.75,.81);
+    else area=rect(0,0,1,1);
+  }
+  return {...item,noRings:opts.noRings,noEmbers:opts.noEmbers,kind:eventNames[mode]||item?.kind||mode,mode,mask:area,
+    strength:opts.strength??item?.strength??6,cycles:opts.cycles??1,phase:0,
+    wind:opts.wind??item?.wind??(mode==='rain'?-28:mode==='vapor'?-26:0),placement,
+    impact:calibrated&&mode==='drop'?92:85, additive:eventModes.includes(mode)};
+}
+</script>
+<script>
+// Lossless 8-bit RGBA. The first frame covers the canvas, then replace only
+// the rectangle that changed. SOURCE blending also restores cleared pixels.
+function pngLoop(width,height,count) {
+  const bytes=(...n)=>Uint8Array.of(...n);
+  const u32=n=>[n>>>24,n>>>16,n>>>8,n];
+  const parts=[bytes(137,80,78,71,13,10,26,10)];
+  const table=Uint32Array.from({length:256},(_,v)=>{
+    for(let j=0;j<8;j++)v=v&1?(v>>>1)^0xedb88320:v>>>1;
+    return v;
+  });
+  function chunk(name,body) {
+    const label=Uint8Array.from(name,c=>c.charCodeAt(0));
+    let crc=-1;
+    for(const arr of [label,body])for(let i=0;i<arr.length;i++)crc=(crc>>>8)^table[(crc^arr[i])&255];
+    parts.push(bytes(...u32(body.length)),label,body,bytes(...u32(~crc)));
+  }
+  chunk('IHDR',bytes(...u32(width),...u32(height),8,6,0,0,0));
+  chunk('acTL',bytes(...u32(count),0,0,0,0));
+  let prev,seq=0,changed=false;
+  async function add(rgba) {
+    let x=0,y=0,r=width-1,b=height-1;
+    if(prev) {
+      x=width;y=height;r=b=-1;
+      const src=new Uint32Array(rgba.buffer,rgba.byteOffset,width*height);
+      for(let i=0;i<src.length;i++) if(src[i]!==prev[i]) {
+        x=Math.min(x,i%width);r=Math.max(r,i%width);
+        y=Math.min(y,Math.floor(i/width));b=Math.max(b,Math.floor(i/width));
+      }
+      if(r<0)x=y=r=b=0;
+      else changed=true;
+    }
+    const w=r-x+1,h=b-y+1;
+    chunk('fcTL',bytes(...u32(seq++),...u32(w),...u32(h),...u32(x),...u32(y),0,1,0,20,0,0));
+    const raw=new Uint8Array((w*4+1)*h);
+    for(let v=0;v<h;v++){
+      const start=4*((v+y)*width+x);
+      raw.set(rgba.subarray(start,start+w*4),v*(w*4+1)+1);
+    }
+    const stream=new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));
+    const payload=new Uint8Array(await new Response(stream).arrayBuffer());
+    if(!prev)chunk('IDAT',payload);
+    else {
+      const body=new Uint8Array(4+payload.length);
+      body.set(u32(seq++));body.set(payload,4);chunk('fdAT',body);
+    }
+    prev=new Uint32Array(rgba.slice().buffer);
+  }
+  function finish(){
+    if(!changed)throw Error('No visible movement. Adjust the area or effect.');
+    chunk('IEND',bytes());return new Blob(parts,{type:'image/apng'});
+  }
+  return {add,finish};
+}
+</script>
 <script>
 // A small original landscape, also used as the test fixture.
 function lake(width=640,height=400) {
@@ -748,15 +1231,16 @@ function physicalRenderer(scene,layer,indices) {
 }
 
 // Every layer uses a whole number of cycles per exported loop.
-function composeScene(scene,layers) {
+function composeScene(scene,layers,locks) {
   const out=scene.data.slice(),union=new Uint8Array(scene.width*scene.height);
   const passes=[];
   for (const layer of layers) {
     if (layer.hidden) continue;
     const indices=[];
-    for (let i=0;i<union.length;i++) if (layer.mask[i]) { indices.push(i);union[i]=1; }
+    for (let i=0;i<union.length;i++) if (layer.mask[i] && !locks?.[i]) { indices.push(i);union[i]=1; }
     if (!indices.length) continue;
-    const render=['plant','smoke','drip'].includes(layer.mode)?
+    const render=typeof eventModes!=='undefined' && eventModes.includes(layer.mode)?eventRenderer(scene,layer):
+      ['plant','smoke','drip'].includes(layer.mode)?
       physicalRenderer(scene,layer,indices):renderer(scene,layer.mask,layer.mode,layer.strength,layer.direction);
     passes.push({layer,indices,render});
   }
@@ -764,10 +1248,10 @@ function composeScene(scene,layers) {
     out.set(scene.data);
     for (const {layer,indices,render} of passes) {
       const f=((phase%1)*(layer.cycles||1)+(layer.phase||0)/360)%1;
-      const pixels=render(f),alpha=(layer.opacity??100)/100;
+      const pixels=render(layer.pixel?Math.floor(f*12)/12:f),alpha=(layer.opacity??100)/100;
       for (let j=0;j<indices.length;j++) {
         const k=indices[j]*4;
-        for (let c=0;c<3;c++) out[k+c]+=(pixels[k+c]-out[k+c])*alpha;
+        for (let c=0;c<3;c++) out[k+c]+=(pixels[k+c]-(layer.additive?scene.data[k+c]:out[k+c]))*alpha;
       }
     }
     return out;
@@ -783,8 +1267,12 @@ let vision;
 async function segmentPhoto(scene,progress) {
   if (!vision) {
     vision=(async()=>{
-      const {pipeline,RawImage,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
-      env.allowLocalModels=false;
+      if (!['localhost','127.0.0.1'].includes(location.hostname)) throw Error('Open the loopback studio.');
+      const {pipeline,RawImage,env}=await import('./runtime/transformers.min.js');
+      env.allowLocalModels=true;
+      env.allowRemoteModels=false;
+      env.localModelPath=new URL('./models/',location.href).href;
+      env.backends.onnx.wasm.wasmPaths=new URL('./runtime/',location.href).href;
       env.backends.onnx.wasm.numThreads=1;
       const model=await pipeline('image-segmentation','Xenova/segformer-b0-finetuned-ade-512-512',{
         device:'wasm',dtype:'q8',
@@ -953,34 +1441,40 @@ let scene,mask,frame,display,undoStack=[],tool='lasso',operation='replace',last,
 let playing=false,busy=false,start=0,current=0,total=60,baseName='stillwater';
 
 let layers=[],active=0,suggestions=[],localItems=[],segments=[],autoVision=false,analysisRun=0;
-const settings=['direction','wind','origin','cycles','phase','opacity'];
-const effectNames={ripple:'Water ripples',flow:'Directional flow',drift:'Soft drift',sway:'Gentle sway',
+let locks,cancelled=false;
+const settings=['direction','wind','impact','origin','cycles','phase','opacity'];
+const effectNames={...eventNames,ripple:'Water ripples',flow:'Directional flow',drift:'Soft drift',sway:'Gentle sway',
   plant:'Rooted plant',smoke:'Rising smoke',drip:'Water drip',glow:'Pulsing glow',flicker:'Lamp flicker',sweep:'Light sweep'};
 function makeLayer(item={},index=0) {
   return {name:item.kind||'Custom',mask:item.mask?.slice()||new Uint8Array(scene.width*scene.height),
     mode:item.mode||'ripple',direction:item.direction??0,strength:item.strength??5,wind:item.wind??0,
-    origin:50,cycles:item.cycles??1,phase:index*55%360,opacity:100,hidden:false};
+    noRings:item.noRings,noEmbers:item.noEmbers,
+    placed:item.placed,origin:item.origin??50,impact:item.impact??85,cycles:item.cycles??1,phase:item.phase??(index*55%360),opacity:100,hidden:false};
 }
 function hasMotion() {
-  return layers.some(l=>!l.hidden && l.mask.some(Boolean));
+  return layers.some(l=>!l.hidden && l.opacity>0 && l.mask.some((v,i)=>v&&!locks[i]));
 }
 function saveLayer() {
   const layer=layers[active];
   layer.mask=mask;
+  if(layer.mode!==el('mode').value && layer.name===effectNames[layer.mode])layer.name='Custom';
   layer.mode=el('mode').value;
+  layer.additive=eventModes.includes(layer.mode) && !['spin','blink'].includes(layer.mode);
   layer.strength=+el('amplitude').value;
   for (const id of settings) layer[id]=+el(id).value;
 }
 function listLayers() {
-  const select=el('layers');
-  select.replaceChildren();
-  layers.forEach((layer,i)=>{
-    const opt=document.createElement('option');
-    opt.value=String(i);
-    opt.textContent=(i+1)+'. '+(layer.hidden?'[Hidden] ':'')+layer.name+' · '+effectNames[layer.mode];
-    select.appendChild(opt);
-  });
-  select.value=String(active);
+  for (const select of [el('layers'),el('target')]) {
+    select.replaceChildren();
+    layers.forEach((layer,i)=>{
+      const opt=document.createElement('option');
+      opt.value=String(i);
+      const prefix=layer.name===effectNames[layer.mode]?'':layer.name+' · ';
+      opt.textContent=(i+1)+'. '+(layer.hidden?'[Hidden] ':'')+prefix+effectNames[layer.mode];
+      select.appendChild(opt);
+    });
+    select.value=String(active);
+  }
   el('mute').textContent=layers[active].hidden?'Show':'Hide';
   el('newLayer').disabled=layers.length>=12;
 }
@@ -997,6 +1491,7 @@ function activate(index) {
   pause();overlay.checked=true;
   update();
 }
+el('target').onchange=()=>activate(+el('target').value);
 el('layers').onchange=()=>activate(+el('layers').value);
 el('newLayer').onclick=()=>{
   if (layers.length>=12) return;
@@ -1045,7 +1540,7 @@ async function analyzeScene() {
     if (run!==analysisRun) return;
     autoVision=false;
     el('analyze').textContent='Retry AI';
-    progress('AI unavailable. Check your connection or browser settings. Local estimates are still available.');
+    progress('Local model unavailable. Run python3 studio.py --install and open the local studio. Using visual estimates.');
     console.warn('Scene analysis failed',error);
   }
 }
@@ -1054,7 +1549,7 @@ el('analyze').onclick=()=>{
   ++analysisRun;
   segments=[];
   autoVision=false;
-  el('analyze').textContent='Analyze with AI';
+  el('analyze').textContent='Local segmentation';
   el('visionStatus').textContent='AI off. Using local color and texture estimates.';
   showSuggestions();
 };
@@ -1094,13 +1589,15 @@ function draw(index) {
   el('time').textContent=(index*.05).toFixed(2)+' s';
   if (overlay.checked) {
     display.data.set(scene.data);
-    for (let i=0;i<mask.length;i++) if (mask[i]) {
+    for (let i=0;i<mask.length;i++) if (locks[i]) {
+      display.data.set([244,91,71],4*i);
+    } else if (mask[i]) {
       display.data[4*i]*=.48;
       display.data[4*i+1]=display.data[4*i+1]*.48+125;
       display.data[4*i+2]=display.data[4*i+2]*.48+105;
     }
   } else {
-    if (!frame) frame=composeScene(scene,layers);
+    if (!frame) frame=composeScene(scene,layers.map(l=>({...l,pixel:el('pixel').checked})),locks);
     display.data.set(frame(index/total));
   }
   ctx.putImageData(display,0,0);
@@ -1116,7 +1613,7 @@ function update() {
   saveLayer();
   el('match').disabled=!mask.some(Boolean);
   el('matchStatus').textContent='';
-  for (const id of ['origin','wind','opacity','cycles','phase']) {
+  for (const id of ['impact','origin','wind','opacity','cycles','phase']) {
     el(id+'Value').textContent=el(id).value+(id==='phase'?'°':id==='cycles'?'×':'%');
   }
   resetExport();
@@ -1132,6 +1629,10 @@ function update() {
 function loadScene(image,title) {
   pause();
   scene=image;
+  locks=new Uint8Array(image.width*image.height);
+  el('name').textContent=title;
+  el('prompt').value='';
+  el('interpretation').textContent='';
   canvas.width=image.width;
   canvas.height=image.height;
   canvas.style.maxWidth=(70*image.width/image.height)+'vh';
@@ -1144,7 +1645,6 @@ function loadScene(image,title) {
   if (autoVision) analyzeScene();
   last=null;
   undoStack=[];
-  el('name').textContent=title;
   el('size').textContent=image.width+' × '+image.height;
   current=0;
   activate(0);
@@ -1155,8 +1655,8 @@ function loadScene(image,title) {
 function lock(value) {
   busy=value;
   for (const button of el('suggestions').children) button.disabled=value;
-  for (const id of ['controls','file','play','timeline','export','animateScene','analyze']) el(id).disabled=value;
-  if (!value) el('export').disabled=!hasMotion();
+  for (const id of ['controls','director','format','demo','lakeDemo','overlay','place','lockBrush','unlockBrush','undo','file','play','timeline','export','animateScene','analyze']) el(id).disabled=value;
+  if (!value) {el('export').disabled=!hasMotion();el('undo').disabled=!undoStack.length;}
 }
 async function decodePhoto(file) {
   if (typeof createImageBitmap==='function') {
@@ -1168,7 +1668,7 @@ async function decodePhoto(file) {
     return await new Promise((resolve,reject)=>{
       const img=new Image();
       img.onload=()=>resolve(img);
-      img.onerror=()=>reject(Error('Choose a readable JPEG, PNG or WebP photo.'));
+      img.onerror=()=>reject(Error('Choose a readable JPEG, PNG, GIF or WebP photo.'));
       img.src=url;
     });
   } finally { URL.revokeObjectURL(url); }
@@ -1181,8 +1681,8 @@ async function openPhoto(file) {
   message.textContent='Opening '+file.name+'…';
   let img;
   try {
-    if (!['image/jpeg','image/png','image/webp'].includes(file.type) &&
-        !/\.(jpe?g|png|webp)$/i.test(file.name)) throw Error('Choose a JPEG, PNG or WebP image.');
+    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type) &&
+        !/\.(jpe?g|png|webp|gif)$/i.test(file.name)) throw Error('Choose a JPEG, PNG, GIF or WebP image.');
     img=await decodePhoto(file);
     const scale=Math.min(1,800/Math.max(img.width,img.height));
     const temp=document.createElement('canvas');
@@ -1230,12 +1730,14 @@ const effectTips={
 };
 function setEffect(effect) {
   el('mode').value=effect;
-  el('windControl').hidden=!['plant','smoke'].includes(effect);
-  el('originControl').hidden=!['smoke','drip'].includes(effect);
+  el('windControl').hidden=!['plant','smoke','vapor','fire','rain','snow','trail','embers'].includes(effect);
+  el('originControl').hidden=!['smoke','drip','drop','vapor','rings','fire','embers'].includes(effect);
   el('directionControl').hidden=!['flow','sweep'].includes(effect);
-  el('effectHelp').textContent=effectTips[effect];
+  el('impactControl').hidden=effect!=='drop';
+  el('effectHelp').textContent=effectTips[effect]||'Use Place effect to set the bounds, then Protect to preserve foreground details.';
 }
 for (const id of ['mode','amplitude','seconds',...settings]) el(id).oninput=()=>{
+  if(id==='origin'||id==='impact')layers[active].placed=true;
   setEffect(el('mode').value);
   overlay.checked=false;
   update();
@@ -1243,9 +1745,9 @@ for (const id of ['mode','amplitude','seconds',...settings]) el(id).oninput=()=>
   if (!playing && hasMotion()) play();
 };
 
-const tools=['lasso','brush','erase'];
+const tools=['lasso','brush','erase','place','lockBrush','unlockBrush'];
 const operations=['replace','add','subtract'];
-const sizes={brush:24,erase:24};
+const sizes={brush:24,erase:24,lockBrush:12,unlockBrush:12};
 const lassoHelp='Drag around an area and release to close the lasso. Esc cancels.';
 radius.oninput=()=>{sizes[tool]=+radius.value;el('amount').textContent=radius.value;};
 function chooseOperation(id) {
@@ -1256,9 +1758,15 @@ for (const id of operations) el(id).onclick=()=>chooseOperation(id);
 function chooseTool(id) {
   tool=id;
   for (const name of tools) el(name).setAttribute('aria-pressed',String(name===id));
-  el('adjust').hidden=id==='lasso';
+  el('placementHelp').textContent=({
+    place:'Drag a box around the full motion path. For drops, start at the spout and end just below the liquid.',
+    lockBrush:'Paint red to freeze pixels across all layers. Adjust radius in Fine-tune.',
+    unlockBrush:'Paint over red to remove protection across all layers.',
+    lasso:lassoHelp,brush:'Paint the active motion area.',erase:'Erase from the active motion area.'
+  })[id];
+  el('adjust').hidden=!(id in sizes);
   el('operations').hidden=id!=='lasso';
-  if (id!=='lasso') {
+  if (id in sizes) {
     radius.value=sizes[id];
     radius.oninput();
   }
@@ -1270,7 +1778,7 @@ for (const id of tools) el(id).onclick=()=>{
   pause();overlay.checked=true;draw(current);
 };
 function remember() {
-  undoStack.push({active,layers:layers.map((layer,i)=>({...layer,mask:i===active?layer.mask.slice():layer.mask}))});
+  undoStack.push({active,locks:locks.slice(),seconds:el('seconds').value,layers:layers.map((layer,i)=>({...layer,mask:i===active?layer.mask.slice():layer.mask}))});
   if (undoStack.length>15) undoStack.shift();
   pause();overlay.checked=true;
 }
@@ -1279,6 +1787,10 @@ el('undo').onclick=()=>{
   if (!undoStack.length) return;
   pause();overlay.checked=true;
   const previous=undoStack.pop();
+  markIdea(-1);
+  el('interpretation').textContent='';
+  locks=previous.locks;
+  el('seconds').value=previous.seconds;
   layers=previous.layers;
   activate(previous.active);
 };
@@ -1311,6 +1823,7 @@ function showSuggestions() {
   const list=el('suggestions');
   list.replaceChildren();
   suggestions=scenePlan(scene,segments,localItems);
+  showIdeas();
   el('matchStatus').textContent='';
   el('objects').textContent=segments.length?'Detected regions · '+segments.map(s=>s.label).join(', '):'';
   const count=Math.min(12,suggestions.filter(item=>!item.review).length);
@@ -1357,12 +1870,14 @@ function stroke(x,y) {
     const cx=Math.round(x0+(x-x0)*i/steps),cy=Math.round(y0+(y-y0)*i/steps);
     for (let row=Math.max(0,cy-r);row<=Math.min(scene.height-1,cy+r);row++) {
       const dx=Math.floor(Math.sqrt(r*r-(row-cy)**2));
-      mask.fill(tool==='brush'?1:0,row*scene.width+Math.max(0,cx-dx),row*scene.width+Math.min(scene.width,cx+dx+1));
+      const target=tool==='lockBrush'||tool==='unlockBrush'?locks:mask;
+      target.fill(tool==='brush'||tool==='lockBrush'?1:0,row*scene.width+Math.max(0,cx-dx),row*scene.width+Math.min(scene.width,cx+dx+1));
     }
   }
   last=[x,y];
   update();
 }
+function boxPath([x,y],[u,v]) {return [[x,y],[u,y],[u,v],[x,v]];}
 function traceLasso() {
   draw(current);
   const path=gesture.path;
@@ -1388,6 +1903,7 @@ function cancelGesture() {
   gesture=null;
   last=null;
   if (canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
+  if (!old.path) el('undo').onclick();
   if (old.path) {
     overlay.checked=old.overlay;
     if (old.playing) play();
@@ -1399,14 +1915,16 @@ canvas.onpointerdown=e=>{
   if (busy || gesture || !e.isPrimary || e.button!==0) return;
   canvas.setPointerCapture(e.pointerId);
   gesture={id:e.pointerId,playing,overlay:overlay.checked};
-  if (tool==='lasso') {
-    gesture.operation=e.altKey?'subtract':e.shiftKey?'add':operation;
+  if (tool==='lasso'||tool==='place') {
+    gesture.box=tool==='place';
+    gesture.operation=gesture.box?'replace':e.altKey?'subtract':e.shiftKey?'add':operation;
     gesture.path=[point(e,true)];
     pause();
     overlay.checked=true;
     draw(current);
   } else {
     remember();
+    if(tool==='brush'||tool==='erase')layers[active].placed=true;
     mask=mask.slice();
     stroke(...point(e));
   }
@@ -1416,17 +1934,20 @@ canvas.onpointermove=e=>{
   if (gesture.path) {
     const p=point(e,true),prev=gesture.path[gesture.path.length-1];
     if (p[0]===prev[0] && p[1]===prev[1]) return;
-    gesture.path.push(p);
+    if(gesture.box) gesture.path=boxPath(gesture.path[0],p);
+    else gesture.path.push(p);
     traceLasso();
   } else stroke(...point(e));
 };
 canvas.onpointerup=e=>{
   if (gesture?.id!==e.pointerId) return;
   if (gesture.path) {
-    gesture.path.push(point(e,true));
+    if(gesture.box) gesture.path=boxPath(gesture.path[0],point(e,true));
+    else gesture.path.push(point(e,true));
     const result=lassoMask(mask,scene.width,scene.height,gesture.path,gesture.operation);
     if (result===mask) { cancelGesture();return; }
     remember();
+    layers[active].placed=true;
     mask=result;
     update();
   }
@@ -1440,32 +1961,124 @@ el('export').onclick=async()=>{
   pause();
   lock(true);
   resetExport();
-  overlay.checked=false;
-  draw(0);
+  cancelled=false;
+  el('cancel').hidden=false;
+  const png=el('format').value==='png';
   try {
+    overlay.checked=false;
+    draw(0);
     let colors=scene.data;
-    if (layers.some(l=>!l.hidden && ['glow','flicker','sweep','smoke','drip'].includes(l.mode))) {
+    if (!png && layers.some(l=>!l.hidden && [...eventModes,'glow','flicker','sweep','smoke','drip'].includes(l.mode))) {
       statusBox.textContent='Sampling light and color…';
       await new Promise(resolve=>setTimeout(resolve,0));
       colors=animationPalette(scene,frame.union,frame);
     }
-    const gif=gifWriter(scene.width,scene.height,colors);
+    const writer=png?pngLoop(scene.width,scene.height,total):gifWriter(scene.width,scene.height,colors);
     for (let i=0;i<total;i++) {
-      gif.add(frame(i/total));
+      if(cancelled) throw Error('Render cancelled.');
+      await writer.add(frame(i/total));
       if (i%3===0) {
         statusBox.textContent='Rendering '+(i+1)+' of '+total+' frames…';
         await new Promise(resolve=>setTimeout(resolve,0));
       }
     }
-    const blob=gif.finish();
+    if(cancelled) throw Error('Render cancelled.');
+    const blob=writer.finish();
     save.href=URL.createObjectURL(blob);
-    save.download=baseName+'-loop.gif';
+    save.download=baseName+'-loop.'+(png?'png':'gif');
+    save.textContent=png?'Save APNG ↓':'Save GIF ↓';
     save.hidden=false;
     statusBox.textContent=total+' frames · '+(blob.size/1e6).toFixed(2)+' MB';
   } catch(e) {statusBox.textContent=e.message;}
-  finally {lock(false);play();}
+  finally {el('cancel').hidden=true;lock(false);play();}
+};
+el('cancel').onclick=()=>{cancelled=true;};
+el('format').onchange=resetExport;
+el('pixel').onchange=()=>{overlay.checked=false;update();};
+el('clearLocks').onclick=()=>{remember();locks.fill(0);update();};
+el('creative').onchange=showIdeas;
+function markIdea(index) {
+  for(let i=0;i<3;i++)el('idea'+i).setAttribute('aria-pressed',String(index===i));
+}
+el('prompt').oninput=()=>markIdea(-1);
+function showIdeas() {
+  markIdea(-1);
+  const cards=conceptList(el('name').textContent,suggestions,el('creative').checked);
+  cards.forEach(({name,description,modes},i)=>{
+    const button=el('idea'+i);
+    button.setAttribute('data-number','0'+(i+1));
+    button.textContent=name+'\n'+description;
+    button.onclick=()=>{
+      markIdea(i);
+      el('prompt').value=modes.map(m=>effectNames[m]).join(' and ');
+      direct(modes,{});
+    };
+  });
+}
+function direct(modes,opts) {
+  const message=el('interpretation');
+  if(busy||gesture)return;
+  if(!modes.length||modes.length>12) {
+    message.textContent='Choose 1–12 supported actions. Try “steam curls left twice”. Layers unchanged.';
+    return;
+  }
+  const plans=modes.map(mode=>{
+    const plan=planLayer(scene,suggestions,mode,opts);
+    const existing=layers.find(l=>l.mode===mode&&l.placed&&l.mask.some(Boolean));
+    if(existing)Object.assign(plan,{mask:existing.mask,origin:existing.origin,impact:existing.impact,placed:true,placement:false});
+    return plan;
+  });
+  remember();
+  if(opts.seconds)el('seconds').value=opts.seconds;
+  layers=plans.map(item=>{
+    const layer=makeLayer(item);
+    layer.additive=item.additive&&!['spin','blink'].includes(item.mode);
+    if(item.mode==='flow'&&opts.wind)layer.direction=opts.wind<0?180:0;
+    return layer;
+  });
+  const unplaced=plans.findIndex(item=>item.placement);
+  current=0;
+  activate(Math.max(0,unplaced));
+  message.textContent='Using '+layers.map(l=>effectNames[l.mode]+' ×'+l.cycles).join(', ')+
+    ' · '+el('seconds').value+' s'+(opts.wind&&modes.some(m=>['plant','flow','fire','rain','trail','snow','vapor','embers'].includes(m))?(opts.wind<0?' · left':' · right'):'')+
+    '. Only listed effects are applied. '+
+    (opts.caution?'Use Protect to freeze specific details. ':'')+
+    (unplaced>=0?'Check placement for '+plans.filter(p=>p.placement).map(p=>p.kind).join(', ')+'. Drag a box for each, then press Play.':'');
+  if(unplaced>=0)chooseTool('place');
+  else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
+}
+el('direct').onclick=()=>{
+  const opts=interpret(el('prompt').value);
+  direct(opts.modes,opts);
+};
+el('lakeDemo').onclick=()=>{
+  baseName='stillwater';
+  loadScene(lake(),'Stillwater · Demo');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+};
+el('demo').onclick=async()=>{
+  lock(true);
+  try {
+    const img=new Image();
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(coffeeArt);
+    await img.decode();
+    const temp=document.createElement('canvas');
+    temp.width=800;temp.height=500;
+    const c=temp.getContext('2d');
+    c.drawImage(img,0,0);
+    const image=c.getImageData(0,0,800,500);
+    image.cafe=true;
+    baseName='coffee';
+    loadScene(image,'Morning coffee · Demo');
+    el('importStatus').textContent='';
+  } catch(e) {
+    el('importStatus').textContent='Coffee demo unavailable. '+e.message;
+    return;
+  } finally {lock(false);}
+  direct(['drop'],{});
 };
 loadScene(lake(),'Stillwater · Demo');
+
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
 requestAnimationFrame(tick);
 </script>

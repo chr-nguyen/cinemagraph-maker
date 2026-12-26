@@ -1,6 +1,6 @@
 # Cinemagraph Maker
 
-Turn a still photo into a looping GIF. Draw a lasso around the parts you want to animate, or let the scene analyzer suggest motion for water, foliage and lights. Combine up to 12 layers and preview the loop before exporting.
+Turn a still image into a looping GIF or lossless animated PNG. Choose an idea, describe a supported action, or draw the motion area by hand. Combine up to 12 layers and protect details across the entire loop.
 
 ## Quick start
 
@@ -13,19 +13,28 @@ cd cinemagraph-maker
 
 Open `index.html` from the project folder. No build step or API key is required. Manual editing and basic visual estimates work offline. Optional AI analysis runs in the browser after downloading a runtime and model.
 
-![Stillwater, a three-second looping example with animated reflections](stillwater.gif)
+![Rain on the window, a wisp of steam and a coffee drop falling into a cup](coffee-demo.png)
 
 ## Try it
 
-1. Use **Open photo**, drag a JPEG, PNG or WebP onto the editor, or paste a copied image. If a preview blocks the file chooser, open the standalone index.html directly in Firefox or Chromium. The editor resizes photos to fit within 800 × 800 pixels and composites transparency on white.
-2. Select **Analyze with AI** under the photo. Review the detected regions and proposed motions. **Animate scene** replaces the stack with up to twelve suggested layers and starts playback. Undo reverses the replacement. Items marked **Review** need an individual choice.
-3. Select an individual suggestion to add it or revisit its existing layer. Alternatively, use **New**, draw a lasso and select **Match motion** to keep your outline and apply the closest available suggestion.
-4. Choose an **Effect** and press **Play**. Try low strength first. A longer duration slows the cycle.
-5. Choose **Export GIF**, then **Save GIF**. Watch the saved result over several cycles. GIF color reduction can hide subtle motion or introduce banding.
+1. Click **Coffee demo**, then **Rainy morning**. Watch the drop land, the rings settle and the steam disperse. **Lake demo** returns to the original reflections.
+2. Select **Open photo**, drag in a JPEG, PNG, WebP or GIF, or paste an image. The editor uses one still frame, fits it within 800 × 800 pixels and composites transparency on white.
+3. Choose an idea or type “Steam curls left twice, gently” and click **Preview direction**. This replaces the layer stack. **Undo** restores it. The planner uses filenames, local estimates and any available segmentation. Creative mode also offers imaginative additions.
+4. Check the interpreted effects. The prompt parser recognizes a limited vocabulary. Counts, speed and strength apply across the direction. Left and right steer wind or flow. Unrecognized words can be ignored. Use **Protect** to paint any details that must stay fixed, even when you mentioned them in the text.
+5. Use **Adjust layer** and **Place effect** to draw each action’s bounds. For a drop, start at the spout and end just below the liquid. Adjust the source and landing under **Fine-tune layers & timing**. Green shows the active area and red shows protected pixels. Press **Play** to hide the overlay.
+6. Choose **GIF** or **APNG**, select **Export loop**, then save the file. APNG retains the working canvas pixels and uses a .png extension. GIF reduces the palette. Watch several repeats in a browser.
 
-## Scene analysis and privacy
+## Optional local segmentation
 
-The AI button loads [Transformers.js 3.7.2](https://github.com/huggingface/transformers.js/tree/3.7.2) from jsDelivr and [SegFormer B0](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) from Hugging Face. The browser makes external requests for software and weights. The app passes the photo directly to the local model and has no image upload endpoint. AI stays enabled for subsequent photos in the same tab until turned off. Canceling discards results and may leave a download in progress. If imports or model loading fail, the editor retains its offline estimates.
+The standalone editor works offline without a model. For optional AI segmentation, run the following once with network access from the project directory.
+
+```sh
+python3 studio.py --install
+```
+
+The installer downloads [Transformers.js 3.7.2](https://github.com/huggingface/transformers.js/tree/3.7.2) and ONNX Runtime from jsDelivr and [SegFormer B0](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) from Hugging Face into `~/.cache/cinemagraph/3.7.2`. It then starts a loopback server. On later runs use `python3 studio.py` offline.
+
+Open [the local editor](http://127.0.0.1:8765/), expand **Fine-tune layers & timing**, then select **Local segmentation**. The browser processes the image locally. Remote model loading is disabled. **Animate scene** uses suggested layers and skips those marked Review. If the model fails to load, color and texture estimates remain available. Stop the server with Ctrl+C.
 
 SegFormer assigns pixels to a [fixed vocabulary of scene categories](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512/blob/main/config.json). The planner separates disconnected regions and uses context and brightness to propose effects. For example, it assigns a falling flow to a waterfall, ripples to a lake, and less wind to a sheltered plant. Only the brighter areas of a lit fixture are targeted. The scene list includes static categories too. The model can miss small objects and merge touching subjects. Motion is procedural. It does not generate hidden detail or predict actual forces.
 
@@ -70,7 +79,9 @@ Edit editor.html, style.css and the JavaScript files. Run `python3 build.py` to 
 
 ## Verification
 
-Run `node tests/scene.cjs` for contextual rules, rooted motion and a six-layer GIF decoded with FFmpeg. The model adapter tests use simulated output. To verify live inference, choose **Analyze with AI** with a network connection and check the detected labels, masks and proposed effects against a photo.
+Run `node tests/director.cjs` with Node.js 20+ and FFmpeg built with librsvg. It checks supported directions, effect boundaries, drop timing and all 60 decoded APNG frames. Add `coffee-demo.png` as an argument to regenerate the example.
+
+Run `node tests/scene.cjs` for contextual rules, rooted motion and a six-layer GIF decoded with FFmpeg. The model adapter tests use simulated output. To verify live inference, choose **Local segmentation** in the local editor after installation and check the detected labels, masks and proposed effects against a photo.
 
 Run `node tests/selection.cjs` for lasso geometry and suggestion fixtures. Run `node tests/import.cjs` with Node.js 20+ and FFmpeg to exercise the bundled editor with simulated file selection, drop, paste, suggestion and lasso events. To check the native picker, open index.html in a desktop browser, click **Open photo**, select a photo and verify its filename and image replace the demo. Repeat with the same file.
 

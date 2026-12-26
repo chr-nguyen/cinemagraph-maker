@@ -78,3 +78,41 @@ summary {cursor:pointer;color:#21584d;font-weight:600;margin-bottom:10px}
 .line h2 {margin:0}
 #match {font-size:12px;padding:8px;white-space:nowrap}
 #matchStatus {margin:10px 0;font-size:13px}
+
+/* Director and preview */
+body {max-width:1370px;background:#f2f3ef}
+header {margin-bottom:24px}
+main {grid-template-columns:minmax(0,1fr) 360px}
+aside {padding:22px;box-shadow:0 7px 22px #1f392805}
+#stage {box-shadow:0 9px 26px #243c3014}
+.actions,.mini {flex-wrap:wrap;gap:7px}
+.mini {justify-content:flex-start}
+.mini button,.actions button {font-size:13px;padding:9px 12px}
+.mini label {margin-left:auto}
+#placementHelp {min-height:38px;margin:10px 0 16px}
+#advanced {background:white;padding:16px 18px;border-radius:12px;border:1px solid #dfe3da}
+#advanced:not([open]) summary {margin:0}
+#advanced legend {display:none}
+#controls {display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+#controls>*:not(label),#controls #adjust {grid-column:1 / -1}
+#controls label {min-width:0}
+.intro {margin:-6px 0 15px}
+.intro small {letter-spacing:.12em;font-size:11px}
+.intro label,#director details {font-size:13px;font-weight:450}
+#ideas {display:grid;gap:8px;margin-bottom:18px}
+#ideas button {position:relative;padding:12px 12px 12px 44px;background:#fbfcf9;white-space:pre-line;text-align:left;font-size:13px;font-weight:400;color:#52605c;line-height:1.45}
+#ideas button::first-line {font-weight:700;color:#1e3931;font-size:15px}
+#ideas button:before {content:attr(data-number);position:absolute;top:13px;left:12px;font:13px monospace;color:#55746a}
+#ideas button[aria-pressed=true] {border-color:#327466;background:#e6f3e5}
+textarea {font:14px/1.5 system-ui;resize:vertical;background:#fafbf9;width:100%;border:1px solid #cad4cd;border-radius:9px;margin:8px 0 4px;padding:10px;color:#223f38}
+#direct {width:100%;background:#194d43;color:white}
+#interpretation {font-size:13px;margin:10px 0 14px}
+#target {margin:5px 0 12px}
+#format,#export {margin:0;padding:10px 8px;font-size:14px}
+#export {background:#d8f5a7;color:#17372f;border-color:#aaca79}
+#cancel {margin-top:8px}
+#photo.placing {cursor:cell}
+[hidden] {display:none!important}
+:focus-visible {outline:3px solid #569f8b;outline-offset:2px}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 305px;gap:18px}aside{padding:16px}.mini label{margin-left:0}}
+@media(max-width:780px){main{grid-template-columns:1fr}header{flex-wrap:wrap}.actions{justify-content:start}#stage{min-height:100px}.transport{margin-bottom:12px}#placementHelp{min-height:0}#controls{display:block}}

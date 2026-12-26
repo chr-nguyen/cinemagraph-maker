@@ -83,15 +83,16 @@ function physicalRenderer(scene,layer,indices) {
 }
 
 // Every layer uses a whole number of cycles per exported loop.
-function composeScene(scene,layers) {
+function composeScene(scene,layers,locks) {
   const out=scene.data.slice(),union=new Uint8Array(scene.width*scene.height);
   const passes=[];
   for (const layer of layers) {
     if (layer.hidden) continue;
     const indices=[];
-    for (let i=0;i<union.length;i++) if (layer.mask[i]) { indices.push(i);union[i]=1; }
+    for (let i=0;i<union.length;i++) if (layer.mask[i] && !locks?.[i]) { indices.push(i);union[i]=1; }
     if (!indices.length) continue;
-    const render=['plant','smoke','drip'].includes(layer.mode)?
+    const render=typeof eventModes!=='undefined' && eventModes.includes(layer.mode)?eventRenderer(scene,layer):
+      ['plant','smoke','drip'].includes(layer.mode)?
       physicalRenderer(scene,layer,indices):renderer(scene,layer.mask,layer.mode,layer.strength,layer.direction);
     passes.push({layer,indices,render});
   }
@@ -99,10 +100,10 @@ function composeScene(scene,layers) {
     out.set(scene.data);
     for (const {layer,indices,render} of passes) {
       const f=((phase%1)*(layer.cycles||1)+(layer.phase||0)/360)%1;
-      const pixels=render(f),alpha=(layer.opacity??100)/100;
+      const pixels=render(layer.pixel?Math.floor(f*12)/12:f),alpha=(layer.opacity??100)/100;
       for (let j=0;j<indices.length;j++) {
         const k=indices[j]*4;
-        for (let c=0;c<3;c++) out[k+c]+=(pixels[k+c]-out[k+c])*alpha;
+        for (let c=0;c<3;c++) out[k+c]+=(pixels[k+c]-(layer.additive?scene.data[k+c]:out[k+c]))*alpha;
       }
     }
     return out;

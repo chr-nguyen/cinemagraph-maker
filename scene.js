@@ -3,8 +3,12 @@ let vision;
 async function segmentPhoto(scene,progress) {
   if (!vision) {
     vision=(async()=>{
-      const {pipeline,RawImage,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
-      env.allowLocalModels=false;
+      if (!['localhost','127.0.0.1'].includes(location.hostname)) throw Error('Open the loopback studio.');
+      const {pipeline,RawImage,env}=await import('./runtime/transformers.min.js');
+      env.allowLocalModels=true;
+      env.allowRemoteModels=false;
+      env.localModelPath=new URL('./models/',location.href).href;
+      env.backends.onnx.wasm.wasmPaths=new URL('./runtime/',location.href).href;
       env.backends.onnx.wasm.numThreads=1;
       const model=await pipeline('image-segmentation','Xenova/segformer-b0-finetuned-ade-512-512',{
         device:'wasm',dtype:'q8',

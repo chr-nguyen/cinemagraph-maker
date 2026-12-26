@@ -2,13 +2,14 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cinemagraph · Loop editor</title>
+<title>Cinemagraph · Director</title>
 <link rel="stylesheet" href="style.css">
 <header>
   <h1><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#194d43"/><g stroke="#cef694" stroke-width="2" fill="none"><circle cx="14" cy="17" r="8"/><circle cx="20" cy="17" r="8"/></g></svg>Cinemagraph</h1>
+  <div class="line actions"><button id="demo">Coffee demo</button><button id="lakeDemo">Lake demo</button>
   <label id="open">＋ &nbsp; Open photo
-    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
-  </label>
+    <input id="file" type="file" aria-label="Open photo" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif">
+  </label></div>
 </header>
 <noscript>Open index.html in a browser with JavaScript enabled to edit photos.</noscript>
 <div id="importStatus" role="status"></div>
@@ -21,16 +22,10 @@
       <input id="timeline" aria-label="Loop position" type="range" min="0" max="59" value="0">
       <output id="time">0.00 s</output>
     </div>
-    <div class="line sceneTitle"><h2>Scene analysis</h2><button id="analyze">Analyze with AI</button></div>
-    <p id="visionStatus" role="status">Local estimates active. AI downloads a model and runtime on first use. Your photo is processed in this browser.</p>
-    <div id="objects"></div>
-    <button id="animateScene" hidden>Animate scene</button>
-    <p id="analysisHelp" role="status"></p>
-    <div id="suggestions"></div>
-    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
-  </section>
-  <aside>
-    <fieldset id="controls">
+    <div class="line mini"><button id="place">Place effect</button><button id="lockBrush">Protect</button><button id="unlockBrush">Unprotect</button><button id="undo" disabled>Undo</button>
+      <label><input id="overlay" type="checkbox"> Show mask</label></div>
+    <p id="placementHelp" role="status">Drag a box to place an effect. Paint protected areas to keep them still across all layers.</p>
+    <details id="advanced"><summary>Fine-tune layers &amp; timing</summary>    <fieldset id="controls">
       <legend>Motion layers</legend>
       <select id="layers" aria-label="Current layer"></select>
       <div class="tools">
@@ -53,14 +48,21 @@
       <p id="help">Drag around an area and release to close the lasso. Esc cancels.</p>
       <label id="adjust" hidden>Brush radius <output id="amount">24</output><input type="range" id="radius" min="2" max="140" value="24"></label>
       <div class="line">
-        <label><input id="overlay" type="checkbox"> Show mask</label>
-        <button id="undo" disabled>Undo</button><button id="clear">Clear</button>
+        <button id="clearLocks">Clear protection</button><button id="clear">Clear</button>
       </div>
       <hr>
       <div class="line"><h2>Loop settings</h2><button id="match">Match motion</button></div>
       <p id="matchStatus" role="status"></p>
       <label>Effect
         <select id="mode">
+          <optgroup label="Generated action">
+            <option value="drop">Coffee drop</option><option value="vapor">Steam curl</option>
+            <option value="rain">Rainfall</option><option value="trail">Rain on glass</option>
+            <option value="snow">Snowfall</option><option value="rings">Impact ring</option>
+            <option value="fire">Flames &amp; sparks</option><option value="embers">Embers</option>
+            <option value="fireflies">Fireflies</option><option value="spin">Record rotation</option>
+            <option value="blink">Eyelid study</option>
+          </optgroup>
           <optgroup label="Motion">
             <option value="ripple">Water ripples</option>
             <option value="smoke">Rising smoke / steam</option>
@@ -93,6 +95,7 @@
       <label>Strength <output id="power"></output><input type="range" id="amplitude" min="1" max="12" value="5"></label>
       <label id="windControl" hidden>Wind <output id="windValue"></output><input type="range" id="wind" min="-100" max="100" value="0"></label>
       <label id="originControl" hidden>Source position <output id="originValue"></output><input type="range" id="origin" min="0" max="100" value="50"></label>
+      <label id="impactControl" hidden>Landing height <output id="impactValue"></output><input type="range" id="impact" min="50" max="97" value="85"></label>
       <label>Cycles per loop <output id="cyclesValue"></output><input type="range" id="cycles" min="1" max="4" value="1"></label>
       <details><summary>Layer timing and blend</summary>
         <label>Phase offset <output id="phaseValue"></output><input type="range" id="phase" min="0" max="355" step="5" value="0"></label>
@@ -100,11 +103,45 @@
       </details>
       <label>Scene duration <output id="length"></output><input type="range" id="seconds" min="2" max="10" value="3"></label>
     </fieldset>
-    <button id="export">Export GIF ↓</button>
+    </details>
+    <details><summary>Detected regions &amp; manual suggestions</summary>
+    <div class="line sceneTitle"><h2>Scene analysis</h2><button id="analyze">Local segmentation</button></div>
+    <p id="visionStatus" role="status">Offline color and texture estimates are active. Optional segmentation requires local model files.</p>
+    <div id="objects"></div>
+    <button id="animateScene" hidden>Animate scene</button>
+    <p id="analysisHelp" role="status"></p>
+    <div id="suggestions"></div>
+    <p id="hint">Drop or paste a photo, or try the demo. Your photos stay on this device.</p>
+
+    </details>
+  </section>
+  <aside>
+    <fieldset id="director">
+      <legend>Choose a direction</legend>
+      <div class="line intro"><small>OFFLINE STUDIO</small><label><input type="checkbox" id="creative"> Creative</label></div>
+      <div id="ideas"><button id="idea0"></button><button id="idea1"></button><button id="idea2"></button></div>
+      <label for="prompt">Describe your own animation</label>
+      <textarea id="prompt" rows="3" maxlength="600" placeholder="A single coffee drop falls into the cup. Steam curls left."></textarea>
+      <details><summary>Supported directions</summary>
+        <p>Try a drop, steam, rain, rain on glass, snow, ripples, flames, embers, fireflies, flicker, glow, sway, flow, spin or blink. Combine actions with “and”. Try “twice”, “slowly” or “gently”. Use Protect for anything that must stay still.</p>
+      </details>
+      <button id="direct">Preview direction</button>
+      <p id="interpretation" role="status"></p>
+      <label>Adjust layer<select id="target"></select></label>
+      <label><input id="pixel" type="checkbox"> Stepped motion for pixel art</label>
+    </fieldset>
+    <hr>
+    <div class="line"><select id="format" aria-label="Export format"><option value="gif">GIF</option><option value="png">APNG · lossless</option></select>
+    <button id="export">Export loop ↓</button></div>
+    <button hidden id="cancel">Cancel render</button>
     <div id="status" role="status"></div>
     <a id="download" hidden>Save GIF ↓</a>
   </aside>
 </main>
+<script src="coffee.js"></script>
+<script src="events.js"></script>
+<script src="director.js"></script>
+<script src="apng.js"></script>
 <script src="lake.js"></script>
 <script src="gif.js"></script>
 <script src="motion.js"></script>
